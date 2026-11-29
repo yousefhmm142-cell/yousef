@@ -20,3 +20,16 @@ export function usageSegments(days: UsageDay[], metric: 'fuel'|'hours'): number[
  days.forEach((d,i)=>{if(d[metric]===null)return;if(i===0 || days[i-1]![metric]===null)segments.push([]);segments[segments.length-1]!.push(i)})
  return segments
 }
+
+/** Compare consecutive calendar days only, using complete sent or approved figures. */
+export function compareDailyUsage(reports: SiteReport[], today: ISODate) {
+ const yesterday = addDays(today, -1)
+ function figures(date: ISODate) {
+  const report = reports.find(r => r.reportDate === date && (r.status === 'submitted' || r.status === 'approved'))
+  if (!report?.fuel.length || report.fuel.some(f => f.consumption == null || !Number.isFinite(f.consumption) || f.consumption < 0)
+    || report.generators.some(g => g.didRun && (g.runHours == null || !Number.isFinite(g.runHours) || g.runHours <= 0))) return null
+  const {consumption: fuel, runHours: hours} = reportTotals(report)
+  return {date, fuel, hours, rate: hours > 0 ? fuel / hours : null}
+ }
+ return {today: figures(today), yesterday: figures(yesterday)}
+}

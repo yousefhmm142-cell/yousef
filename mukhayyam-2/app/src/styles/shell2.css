@@ -251,3 +251,6 @@ body { background: var(--bg); background-image: none; }
 .prepared-notif { color: var(--ink); }
 .prepared-notif li.notif-i { cursor: default; }
 .prepared-notif .prepared-time { font-size: 11px; color: var(--muted); }
+
+.prepared-assign { justify-self:start; min-height:32px; margin-top:3px; font-weight:800; }
+.prep-opening { position:fixed; inset:auto 16px 84px; z-index:80; padding:12px; border-radius:12px; color:var(--ink); background:var(--surface); text-align:center; }

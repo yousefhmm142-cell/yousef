@@ -1,8 +1,11 @@
 import { Bell } from 'lucide-react'
-import { Component, useEffect, useRef, useState, type ReactNode } from 'react'
+import { Component, lazy, Suspense, useEffect, useRef, useState, type ReactNode } from 'react'
 import { getSupabase } from '../data/supabase'
 import { db } from '../data/db'
 import { preparedNotices, readNoticeIds, type PreparedNotice } from './preparedNotifications'
+
+const Assignment = lazy(() => import('../features/tasks/PreparationAssignment'))
+type TaskState = { number: number; status: string; assignee_id: string | null; assignee_ids: string[] | null }
 
 function savedRead(key: string): number[] {
   try { return readNoticeIds(JSON.parse(localStorage.getItem(key) ?? '[]')) } catch { return [] }
@@ -24,6 +27,8 @@ function PreparationBell({ employeeId }: { employeeId: string }) {
   const key = `m2-prepared-read:${employeeId}`
   const [read, setRead] = useState(() => savedRead(key))
   const [rows, setRows] = useState<PreparedNotice[]>([])
+  const [selected, setSelected] = useState<number | null>(null)
+  const [states, setStates] = useState<Map<number, string>>(new Map())
   const [open, setOpen] = useState(false)
   const [loading, setLoading] = useState(true)
   const [connected, setConnected] = useState(false)
@@ -86,13 +91,38 @@ function PreparationBell({ employeeId }: { employeeId: string }) {
     document.addEventListener('keydown', escape)
     return () => { document.removeEventListener('pointerdown', outside); document.removeEventListener('keydown', escape) }
   }, [open])
+  useEffect(() => {
+    if (!open || !rows.length) return
+    const controller = new AbortController()
+    const timer = window.setTimeout(() => controller.abort(), 10_000)
+    async function loadStates() {
+      try {
+        const sb = getSupabase()
+        if (!sb || !navigator.onLine) return
+        const result = await sb.from('tasks').select('number,status,assignee_id,assignee_ids')
+          .in('number', rows.map(r => r.taskNumber)).abortSignal(controller.signal)
+        if (result.error) return
+        const tasks = (result.data ?? []) as TaskState[]
+        const ids = [...new Set(tasks.flatMap(t => t.assignee_ids?.length ? t.assignee_ids : t.assignee_id ? [t.assignee_id] : []))]
+        const names = new Map((await db.employees.bulkGet(ids)).filter(p => !!p).map(p => [p.id, p.fullName]))
+        if (controller.signal.aborted) return
+        setStates(new Map(tasks.map(t => {
+          const members = t.assignee_ids?.length ? t.assignee_ids : t.assignee_id ? [t.assignee_id] : []
+          return [t.number, t.status === 'cancelled' ? 'أُلغيت' : members.length ? members.map(id => names.get(id) ?? 'فني').join('، ') : t.status === 'new' ? '' : 'المهمة مغلقة']
+        })))
+      } catch { /* The notification list stays usable if current assignment details are unavailable. */ }
+      finally { window.clearTimeout(timer) }
+    }
+    void loadStates()
+    return () => { window.clearTimeout(timer); controller.abort() }
+  }, [open, rows])
   const count = rows.filter((r) => !read.includes(r.id)).length
   const markAll = () => {
     const next = readNoticeIds([...savedRead(key), ...read, ...rows.map((r) => r.id)])
     try { localStorage.setItem(key, JSON.stringify(next)) } catch { /* Remains read for this visit. */ }
     setRead(next)
   }
-  return <div className="bell-wrap" ref={box}>
+  return <><div className="bell-wrap" ref={box}>
     <button type="button" className="rbtn bell" title="إشعارات تجهيز المهام" aria-label={count ? `إشعارات تجهيز المهام: ${count} جديدة` : 'إشعارات تجهيز المهام'} aria-haspopup="dialog" aria-expanded={open} onClick={() => { setOpen(!open); if (!open) refresh.current() }}>
       <Bell size={19} aria-hidden="true" />{count > 0 && <span className="bell-n num">{count > 9 ? '9+' : count}</span>}
     </button>
@@ -100,9 +130,16 @@ function PreparationBell({ employeeId }: { employeeId: string }) {
       <div className="notif-h"><b>تجهيز المهام</b><span className="grow" />{count > 0 && <button type="button" className="link-btn" onClick={markAll}>تعليم الكل كمقروء</button>}</div>
       <ul className="notif-list">
         {!rows.length && <li className="notif-empty">{loading ? 'جارٍ تحميل الإشعارات…' : connected ? 'ما في إشعارات تجهيز بعد.' : 'تعذّر تحديث الإشعارات. بنحاول تلقائيًا.'}</li>}
-        {rows.map((r) => <li className={`notif-i${read.includes(r.id) ? '' : ' unread'}`} key={r.id}><span className="ni" aria-hidden="true">{r.who.slice(0, 1)}</span><span className="nt"><b>{r.who}</b><small>جهّز مهمة <bdi className="num">#{r.taskNumber}</bdi></small><time className="prepared-time num" dateTime={r.at}>{new Date(r.at).toLocaleString('ar-EG-u-nu-latn', { timeZone: 'Asia/Gaza', month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' })}</time></span></li>)}
+        {rows.map((r) => <li className={`notif-i${read.includes(r.id) ? '' : ' unread'}`} key={r.id}><span className="ni" aria-hidden="true">{r.who.slice(0, 1)}</span><span className="nt"><b>{r.who}</b><small>جهّز مهمة <bdi className="num">#{r.taskNumber}</bdi></small><time className="prepared-time num" dateTime={r.at}>{new Date(r.at).toLocaleString('ar-EG-u-nu-latn', { timeZone: 'Asia/Gaza', month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' })}</time>
+          {states.get(r.taskNumber) === '' ? <button type="button" className="link-btn prepared-assign" onClick={() => { setOpen(false); setSelected(r.taskNumber) }}>اختار فني</button>
+            : states.get(r.taskNumber) ? <small>{states.get(r.taskNumber)}</small> : null}
+        </span></li>)}
       </ul>
       {rows.length > 0 && <p className="notif-foot">{connected ? 'إشعارات تجهيز المهام فقط' : 'آخر نسخة محفوظة · بيتحدّث عند الاتصال'}</p>}
     </div>}
   </div>
+  {selected !== null && <Suspense fallback={<span role="status" className="prep-opening">جاري فتح نموذج التعيين…</span>}>
+    <Assignment number={selected} onClose={() => setSelected(null)} />
+  </Suspense>}
+  </>
 }

@@ -1,3 +1,4 @@
+import { useSealDraft } from './useSealDraft'
 import {useEmployee} from '../../auth/AuthProvider'
 import {TaskPicker,type SealTaskChoice} from './TaskPicker'
 import {matchesChoice} from './taskChoices'
@@ -71,8 +72,16 @@ export function UseDialog({ data, seal, onClose }: { data: SealData; seal?: Seal
     window.addEventListener('online',load)
     return ()=>{live=false;window.clearTimeout(timer);window.removeEventListener('online',load)}
   },[found?.sealNo,found?.technicianId,taskQuery])
-  const selectedTask=pickedTask?.id===taskId?pickedTask:candidates.find(t=>t.id===taskId)
+  const selectedTask=candidates.find(t=>t.id===taskId) ?? (pickedTask?.id===taskId?pickedTask:undefined)
   useEffect(()=>{if(!seal)setTaskId(found?.taskId ?? '')},[found?.sealNo,found?.taskId,seal])
+  const draft=useSealDraft(me.id,found?.technicianId ? found : undefined,{status,date,board,work,subscriber,taskId,choice:pickedTask})
+  function restoreDraft() {
+    const d=draft.offer
+    if (!d) return
+    setStatus(d.status);setDate(d.date);setBoard(d.board);setWork(d.work);setSubscriber(d.subscriber)
+    setTaskId(d.taskId);setPickedTask(d.choice)
+    draft.resume()
+  }
   const typed = no.replace(/\D/g, '').length >= 6
   const bad = typed && !found ? 'هذا الرقم غير موجود في أي رول مسجّل.' : found && !found.technicianId && status === 'used' ? (found.status === 'issued' ? 'دفعة هذا الختم بدون اسم بعد: اختر اسمها من «آخر ما صُرف» أولاً.' : 'هذا الختم لم يُصرف لفني بعد.') : null
   const batch = found?.batchId ? data.batches.find((b) => b.id === found.batchId) : null
@@ -80,7 +89,7 @@ export function UseDialog({ data, seal, onClose }: { data: SealData; seal?: Seal
   const subs = subscriber.split(/\s*،\s*/)
   const setSub = (i: number, v: string) => setSubscriber(subs.map((x, k) => (k === i ? v : x)).join('، '))
   const addSub = () => setSubscriber([...subs, ''].join('، '))
-  const dropSub = (i: number) => setSubscriber(subs.filter((_, k) => k !== i).join('، '))
+  const dropSub = (i: number) => { draft.edit(); setSubscriber(subs.filter((_, k) => k !== i).join('، ')) }
   const subscriberLine = subs.map((x) => x.trim()).filter(Boolean).join('، ')
   const line = status === 'used' ? composeDetails({ board, work, subscriber: subscriberLine }) : work.trim() || (status === 'damaged' ? 'تالف' : 'ضائع')
 
@@ -103,7 +112,7 @@ export function UseDialog({ data, seal, onClose }: { data: SealData; seal?: Seal
   }, [found?.sealNo]) // eslint-disable-line react-hooks/exhaustive-deps
 
   async function save(next: boolean) {
-    if (!found || bad) return
+    if (!found || bad || draft.offer || busy) return
     setBusy(true)
     setError(null)
     try {
@@ -116,6 +125,7 @@ export function UseDialog({ data, seal, onClose }: { data: SealData; seal?: Seal
       if(status==='used' && pending && choice){
         await finishTaskWithSeal(no,choice.id,choice.is_prepared?found.technicianId:null,date,work.trim(),board.trim(),subscriberLine,me.id)
       }else await recordSeal(no, status, date, line, status==='used' ? taskId || null : null)
+      draft.clear()
       buzz()
       toast(`سُجّل الختم ${no}`, 'ok', wasOut ? { label: 'تراجع', run: async () => { try { await recordSeal(no, 'issued', null, ''); toast(`رجع الختم ${no} «غير مستخدم»`) } catch { toast('ما قدرنا نتراجع. افتح الختم وألغِ تسجيله.', 'danger') } } } : undefined)
       if (next && !seal) {
@@ -124,6 +134,7 @@ export function UseDialog({ data, seal, onClose }: { data: SealData; seal?: Seal
         setWork('')
         setSubscriber('')
         setStatus('used')
+        setDate(todayISO())
         setBusy(false)
         first.current?.focus()
       } else onClose()
@@ -135,10 +146,11 @@ export function UseDialog({ data, seal, onClose }: { data: SealData; seal?: Seal
 
   const completingTask=status==='used' && !!selectedTask?.task_status && selectedTask.task_status!=='done'
   function applyChoice(t:SealTaskChoice|null){
+    draft.edit()
     setTaskId(t?.id ?? '');setPickedTask(t)
     if(t){setWork(t.work ?? '');setSubscriber(t.subscriber ?? '');setBoard(t.board ?? '');setDate(t.completed_on || todayISO())}
   }
-  const ready = (!completingTask || !!work.trim()) && !!found && !bad && (status !== 'used' || board.trim() !== '' || work.trim() !== '')
+  const ready = !draft.offer && (!completingTask || !!work.trim()) && !!found && !bad && (status !== 'used' || board.trim() !== '' || work.trim() !== '')
   // Undo the record, or take the seal back to the stock: asks first, in a window.
   const confirm = useConfirm()
   const recorded = !!seal && seal.status !== 'in_stock' && seal.status !== 'issued'
@@ -154,6 +166,7 @@ export function UseDialog({ data, seal, onClose }: { data: SealData; seal?: Seal
     try {
       if (kind === 'undo') await recordSeal(seal.sealNo, 'issued', null, '')
       else await returnToStock([seal.sealNo])
+      draft.clear()
       toast(kind === 'undo' ? `أُلغي تسجيل الختم ${seal.sealNo}` : `رجع الختم ${seal.sealNo} للمخزن`)
       onClose()
     } catch (e) {
@@ -203,7 +216,13 @@ export function UseDialog({ data, seal, onClose }: { data: SealData; seal?: Seal
               inputMode="numeric"
               value={no}
               placeholder="206022"
-              onChange={(e) => setNo(e.target.value)}
+              onChange={e => {
+                const value=e.target.value
+                if (parseSealNumbers(value).numbers[0] !== n) {
+                  setStatus('used');setDate(todayISO());setBoard('');setWork('');setSubscriber('');setTaskId('');setPickedTask(null)
+                }
+                setNo(value)
+              }}
               onKeyDown={(e) => e.key === 'Enter' && found && !bad && boardBox.current?.focus()}
             />
           </label>
@@ -218,10 +237,19 @@ export function UseDialog({ data, seal, onClose }: { data: SealData; seal?: Seal
           <div className="seal-found" data-bad>{bad}</div>
         ) : null}
 
+        {draft.offer && <div className="seal-draft-offer">
+          <div><b>إلك مسودة على هالختم</b><small>بتقدر ترجع للبيانات اللي عبّيتها على هالجهاز.</small></div>
+          <Button variant="primary" onClick={restoreDraft}>متابعة</Button>
+          <Button variant="ghost" onClick={draft.clear}>تجاهل</Button>
+        </div>}
+        <fieldset className="seal-draft-fields" disabled={!!draft.offer || busy} onChange={e=>{
+          const input=e.nativeEvent.target
+          if (input instanceof HTMLInputElement && input.getAttribute('aria-label') !== 'بحث في المهام') draft.edit()
+        }}>
         {status==='used' && found?.technicianId && <TaskPicker key={found.sealNo} technician={data.names.get(found.technicianId) ?? 'الفني'} value={taskId} choices={candidates} selectedChoice={selectedTask} query={taskQuery} onSearch={setTaskQuery} loading={tasksLoading} error={linkError} onChange={applyChoice}/>}
         <div className="chips" role="radiogroup" aria-label="ما صار للختم">
           {outcomes.map((o) => (
-            <Chip key={o.value} pressed={status === o.value} onClick={() => setStatus(o.value)}>{o.label}</Chip>
+            <Chip key={o.value} pressed={status === o.value} onClick={() => { draft.edit(); setStatus(o.value) }}>{o.label}</Chip>
           ))}
         </div>
 
@@ -238,7 +266,7 @@ export function UseDialog({ data, seal, onClose }: { data: SealData; seal?: Seal
                   label={i === 0 ? 'اسم المشترك (اختياري) · اكتب اسمين وبيطلع الطبلون' : `المشترك ${i + 1} على نفس الطبلون`}
                   value={v}
                   onChange={(x) => setSub(i, x)}
-                  onPick={(x) => { if (x.b && (i === 0 || !board.trim())) setBoard(x.b) }}
+                  onPick={(x) => { draft.edit(); if (x.b && (i === 0 || !board.trim())) setBoard(x.b) }}
                   placeholder="مثل: محمد أحمد"
                 />
                 {i === 0 ? (
@@ -272,7 +300,7 @@ export function UseDialog({ data, seal, onClose }: { data: SealData; seal?: Seal
               <span className="label">العمل</span>
               <div className="work-chips">
                 {WORK_CHOICES.map((w) => (
-                  <Chip key={w} pressed={workParts(work).includes(w)} onClick={() => setWork(toggleWork(work, w))}>{w}</Chip>
+                  <Chip key={w} pressed={workParts(work).includes(w)} onClick={() => { draft.edit(); setWork(toggleWork(work, w)) }}>{w}</Chip>
                 ))}
               </div>
               <input className="input" value={work} placeholder="اضغط أكثر من عمل، أو اكتب العمل" onChange={(e) => setWork(e.target.value)} />
@@ -282,6 +310,7 @@ export function UseDialog({ data, seal, onClose }: { data: SealData; seal?: Seal
         ) : (
           <TextField label="ملاحظة (اختياري)" value={work} onChange={setWork} placeholder={status === 'damaged' ? 'تالف' : 'ضائع'} />
         )}
+        </fieldset>
         {error && <p className="field-error" role="alert">{error}</p>}
       </div>
     </Dialog>

@@ -371,3 +371,7 @@
 .distribution-generator-loads>header h2 { margin: 0 0 6px; font-size: var(--fs-lg); }
 .distribution-generator-loads>header p { margin: 0 0 6px; line-height: 1.7; }
 .distribution-generator-loads fieldset { margin: 0; }
+
+.bg-suggestion { display:grid; justify-items:center; gap:3px; min-width:0; min-height:42px; border:1px solid var(--line); border-radius:10px; background:var(--brand-soft); color:var(--ink); font:inherit; font-size:11px; padding:4px 2px; cursor:pointer; }
+.bg-suggestion:hover,.bg-suggestion:focus-visible { border-color:var(--brand-text); }
+.bg-suggestion b { color:var(--brand-text); }

@@ -354,3 +354,9 @@
 .daily-work-panel .report-table tfoot th, .daily-work-panel .report-table tfoot td { background: var(--surface-2); border-top: 2px solid var(--line); font-weight: 800; }
 .daily-work-panel .report-table tfoot td:last-child { font-size: 1.375rem; color: var(--brand-text); background: var(--brand-soft); }
 @media print { .tasks-print .task-form tfoot td:last-child { font-size: 16pt; border: 2px solid #000; background: #e8e8e8; } }
+
+.daily-review { display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:10px; margin-block:12px; }
+.daily-review-list { display:grid; gap:1px; border:1px solid var(--line); border-radius:16px; overflow:hidden; margin-block:12px; }
+.daily-review-list article { display:grid; gap:4px; background:var(--sunken); padding:12px 16px; }
+.daily-review-list small { color:var(--muted); }
+@media print { .daily-review,.daily-review-list { display:none; } }

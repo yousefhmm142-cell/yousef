@@ -181,6 +181,21 @@ async function queued<T>(run: () => Promise<T>): Promise<T> {
   }
 }
 
+/** Atomic assignment for a notification that might have gone stale while open. */
+export async function assignFromPreparation(task: Task, assigneeIds: string[], priority: Task['priority'], expectedMinutes: number): Promise<Task> {
+  const sb = getSupabase()
+  if (!sb || !navigator.onLine) throw new SheetStateError('offline')
+  const res = await sb.from('tasks')
+    .update({ assignee_id: assigneeIds[0], assignee_ids: assigneeIds, priority, expected_minutes: expectedMinutes })
+    .eq('id', task.id).eq('status', 'new').is('assignee_id', null)
+    .select('*').abortSignal(AbortSignal.timeout(12_000)).maybeSingle()
+  check(res.error, res.status)
+  if (!res.data) throw new SheetStateError('assignment_changed')
+  const updated = taskFromRow(res.data as TaskRow)
+  await db.tasks.put(updated).catch(() => {})
+  return updated
+}
+
 /** Gives a prepared task (or one not yet sent) to a technician. */
 export async function assignTask(task: Task, assigneeId: string, priority: Task['priority'], expectedMinutes: number, assigneeIds: string[] = [assigneeId]): Promise<Task> {
   if (isDemo) {

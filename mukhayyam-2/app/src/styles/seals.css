@@ -432,3 +432,8 @@ table.seal-table tbody tr:hover { background: color-mix(in srgb, var(--brand) 5%
  .seals :is(.roll-card,.batch-card,.tech-item):hover,.seals .btn:not(:disabled):active,.seal-dialog .btn:not(:disabled):active { transform: none; }
 }
 @media print { .seals-tab-pill { display: none; } .seals .stackbar { animation: none; transform: none; opacity: 1; } }
+
+.seal-draft-fields { display:grid; gap:14px; min-inline-size:0; margin:0; padding:0; border:0; }
+.seal-draft-offer { display:flex; align-items:center; flex-wrap:wrap; gap:8px; padding:12px; border:1px solid var(--line); border-radius:14px; background:var(--brand-soft); }
+.seal-draft-offer>div { flex:1 1 175px; }
+.seal-draft-offer small { display:block; color:var(--muted); margin-top:4px; }

@@ -32,7 +32,7 @@ type Channel,
 type Task,
 type TaskPriority
 } from './model'
-import { assignTask,cancelTask,createTask,recordSent,refreshTasks,useTasks,useTaskTypes } from './repo'
+import { assignFromPreparation,assignTask,cancelTask,createTask,recordSent,refreshTasks,useTasks,useTaskTypes } from './repo'
 import { SubscriberHistoryNote } from './SubscriberHistoryNote'
 import { PLACES,placeFor } from './places'
 export const errorText: Record<string, string> = {
@@ -83,11 +83,12 @@ async function sendOrder(task: Task, channel: Channel, tech: Employee & { phone:
 }
 
 /** A prepared task goes to a technician, and is sent at once. */
-export function GiveDialog({ task, technicians, typeName, zoneName, onClose }: {
+export function GiveDialog({ task, technicians, typeName, zoneName, onClose, fromPreparation = false }: {
   task: Task
   technicians: Employee[]
   typeName(id: number): string
   zoneName(id: number | null): string | null
+  fromPreparation?: boolean
   onClose(): void
 }) {
   const toast = useToast()
@@ -113,7 +114,7 @@ export function GiveDialog({ task, technicians, typeName, zoneName, onClose }: {
     setBusy(channel)
     setError(null)
     try {
-      const next = saved.current ?? await assignTask(task, tech.id, priority, expected,assigneeIds)
+      const next = saved.current ?? await (fromPreparation ? assignFromPreparation(task, assigneeIds, priority, expected) : assignTask(task, tech.id, priority, expected,assigneeIds))
       saved.current=next;setLocked(true)
       const via = shared && channel==='sms' ? await sendSharedOrder(next,request) : await sendOrder(next, channel, { ...tech, phone: tech.phone! }, { type: typeName(next.typeId), zone: zoneName(next.zoneId) }, isManagerRole(me.role))
       toast(via==='already' ? 'الرسالة مُرسلة للفنيين من قبل، ما كرّرنا الإرسال.' : `أُرسلت المهمة ${next.number} إلى ${selectedNames}${via === 'company' ? ' · SMS من اشتراك الشركة' : ''}`)
@@ -125,7 +126,7 @@ export function GiveDialog({ task, technicians, typeName, zoneName, onClose }: {
   }
 
   async function cancel() {
-    if (busy) return
+    if (busy || fromPreparation) return
     const yes = await confirm({ title: `إلغاء المهمة ${task.number}؟`, confirmLabel: 'أوكي', danger: true })
     if (!yes) return
     setBusy('cancel')
@@ -162,7 +163,7 @@ export function GiveDialog({ task, technicians, typeName, zoneName, onClose }: {
       footer={
         <>
           <FootHint />
-          <Button variant="ghost" busy={busy === 'cancel'} disabled={!!busy} onClick={() => void cancel()}>إلغاء الطلب</Button>
+          {!fromPreparation && <Button variant="ghost" busy={busy === 'cancel'} disabled={!!busy} onClick={() => void cancel()}>إلغاء الطلب</Button>}
           <Button variant="primary" icon={<MessageSquareText size={17} />} busy={busy === 'sms'} disabled={!!busy} onClick={() => void give('sms')}>{shared ? 'SMS للكل من رصيد الشركة' : 'SMS'}</Button>
           <Button variant="secondary" icon={<MessageCircle size={17} />} busy={busy === 'whatsapp'} disabled={!!busy || shared} title={shared ? 'المهمة المشتركة تُرسل SMS من رصيد الشركة' : undefined} onClick={() => void give('whatsapp')}>إرسال واتساب</Button>
         </>

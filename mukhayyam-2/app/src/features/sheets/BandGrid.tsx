@@ -16,6 +16,7 @@ interface BandGridProps {
   values: ReadonlyArray<ReadonlyArray<number | null>>
   onChange(band: number, row: number, value: number | null): void
   max?: number
+  suggested?: ReadonlyArray<number | null>
   /** A row under the bands with the mean of each one, shown once all its readings are typed. */
   average?: ReadonlyArray<number | null>
   unit?: string
@@ -23,7 +24,7 @@ interface BandGridProps {
   name: string
 }
 
-export function BandGrid({ bands=BANDS, rows, values, onChange, max, average, unit, name }: BandGridProps) {
+export function BandGrid({ bands=BANDS, rows, values, onChange, max, average, unit, name, suggested }: BandGridProps) {
   function onKeyDown(e: KeyboardEvent<HTMLDivElement>) {
     const t = e.target as HTMLInputElement
     if (!t.matches?.('input[data-bg-b]')) return
@@ -63,6 +64,17 @@ export function BandGrid({ bands=BANDS, rows, values, onChange, max, average, un
           />
         )),
       )}
+      {suggested?.map((value,b)=>value !== null && values[b]?.[0] == null && (
+        <button key={`suggest-${b}`} type="button" className="bg-suggestion" title={`نفس السابق · ${formatAmount(value)} ${unit ?? ''}`}
+          aria-label={`${name}، الساعة ${bands[b]?.range}، نفس السابق ${formatAmount(value)} ${unit ?? ''}`}
+          style={{ gridColumn:b+1, gridRow:rows+2 }}
+          onClick={e=>{
+            const input=e.currentTarget.parentElement?.querySelector<HTMLInputElement>(`input[data-bg-b="${b}"][data-bg-r="0"]`)
+            if (input?.value === '') onChange(b,0,value)
+          }}>
+          <span>نفس السابق؟</span><b className="num">{formatAmount(value)} <small>{unit}</small></b>
+        </button>
+      ))}
       {average &&
         bands.map((band, b) => (
           <div key={`a${b}`} className="bg-avg" style={{ gridColumn: b + 1, gridRow: rows + 2 }} aria-label={`متوسط الساعة ${band.range}`}>

@@ -320,3 +320,10 @@ g:hover > .hc-bar { filter: brightness(1.18); }
 .hc-gauge-prev:not(:disabled):hover { color: var(--ink); background: var(--surface-2); }
 .hc-gauge-prev:focus-visible { outline: 2px solid var(--brand-text); outline-offset: 3px; }
 .hc-gauge-prev:disabled { opacity: .35; cursor: default; }
+
+.hc-comparison { margin-block:14px; padding:12px 14px; border:1px solid var(--line); border-radius:14px; background:var(--sunken); color:var(--ink); }
+.hc-comparison summary { cursor:pointer; }
+.hc-comparison summary span,.hc-comparison p { display:block; margin:4px 0 0; color:var(--muted); font-size:var(--fs-sm); overflow-wrap:anywhere; }
+.hc-comparison dl { display:flex; flex-wrap:wrap; gap:8px; margin:10px 0 0; }
+.hc-comparison dl>div { flex:1 1 130px; padding:8px; background:var(--surface); border-radius:9px; }
+.hc-comparison dd { margin:4px 0 0; font-weight:800; }

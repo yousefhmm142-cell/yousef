@@ -1,6 +1,6 @@
 import {describe,it,expect} from 'vitest'
 import type {SiteReport} from '../generation/model'
-import {usageDays,usageSegments} from './dailyUsage'
+import {compareDailyUsage,usageDays,usageSegments} from './dailyUsage'
 const report=(date:string,fuel:number,hours:number,status:SiteReport['status']='approved')=>({reportDate:date,status,fuel:[{consumption:fuel,receivedQty:0,closingBalance:0}],generators:[{didRun:true,runHours:hours}]} as SiteReport)
 describe('daily dashboard figures',()=>{
  it('includes every calendar day, distinguishes zero and gaps, and excludes drafts and future reports',()=>{
@@ -17,5 +17,28 @@ describe('daily dashboard figures',()=>{
   const r=report('2026-11-16',120,5);r.generators.push({...r.generators[0]!,runHours:7})
   const days=usageDays([r,report('2026-11-17',0,0)],'2026-11-17','all')
   expect(days[0]!.hours).toBe(12);expect(usageSegments(days,'hours')).toEqual([[0,1]])
+ })
+})
+
+describe('today versus yesterday',()=>{
+ it('compares consecutive complete reports using summed operating hours',()=>{
+  const today=report('2026-11-17',180,4,'submitted')
+  today.generators.push({...today.generators[0]!,runHours:2})
+  const result=compareDailyUsage([today,report('2026-11-16',100,4)],'2026-11-17')
+  expect(result.today).toMatchObject({fuel:180,hours:6,rate:30})
+  expect(result.yesterday).toMatchObject({rate:25})
+ })
+ it('does not substitute an older report or use a report returned for correction',()=>{
+  expect(compareDailyUsage([report('2026-11-17',100,4),report('2026-11-15',88,4)],'2026-11-17').yesterday).toBeNull()
+  expect(compareDailyUsage([report('2026-11-16',88,4,'returned')],'2026-11-17').yesterday).toBeNull()
+ })
+ it('distinguishes a stopped generator from a missing reading',()=>{
+  const missing=report('2026-11-17',100,4)
+  missing.generators[0]!.runHours=null
+  const stopped=report('2026-11-16',0,0)
+  stopped.generators[0]!.didRun=false
+  const result=compareDailyUsage([missing,stopped],'2026-11-17')
+  expect(result.today).toBeNull()
+  expect(result.yesterday).toMatchObject({fuel:0,hours:0,rate:null})
  })
 })

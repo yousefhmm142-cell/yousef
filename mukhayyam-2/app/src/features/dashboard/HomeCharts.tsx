@@ -1,5 +1,5 @@
 import {DailyUsagePlot,usageDate} from './DailyUsagePlot'
-import {usageDays,type UsageRange} from './dailyUsage'
+import {compareDailyUsage,usageDays,type UsageRange} from './dailyUsage'
 import {ScrollTable} from '../../ui/ScrollTable'
 import {describeDay} from '../../lib/dates'
 import { useEmployee } from '../../auth/AuthProvider'
@@ -45,11 +45,31 @@ function useShown() {
   return on
 }
 
+function UsageComparison({ reports, date }: { reports: SiteReport[]; date: ISODate }) {
+ const { today, yesterday } = compareDailyUsage(reports, date)
+ if (!today || !yesterday) {
+  const missing = !today && !yesterday ? 'لليوم وأمس' : !today ? 'لليوم' : 'لأمس'
+  return <div className="hc-comparison"><b>شو تغيّر عن أمس؟</b><p>ما في تقرير مكتمل {missing} للمقارنة.</p></div>
+ }
+ function delta(value: number, previous: number, unit: string) {
+  const change = Math.round((value - previous) * 100) / 100
+  return change === 0 ? 'مثل أمس' : `${formatNumber(Math.abs(change))} ${unit} ${change > 0 ? 'أكثر' : 'أقل'} من أمس`
+ }
+ return <details className="hc-comparison">
+  <summary><b>شو تغيّر عن أمس؟</b><span>السولار {delta(today.fuel, yesterday.fuel, 'لتر')} · التشغيل {delta(today.hours, yesterday.hours, 'ساعة')}</span></summary>
+  <dl>{([['اليوم',today],['أمس',yesterday]] as const).map(([label,day])=><div key={day.date}>
+   <dt>{label} · <bdi>{usageDate(day.date)}</bdi></dt>
+   <dd>{day.rate === null ? 'ما في ساعات تشغيل لحساب الاستهلاك بالساعة' : `${formatNumber(day.rate)} لتر/ساعة`}</dd>
+  </div>)}</dl>
+ </details>
+}
+
 /** Daily figures from the actual reports. Missing days remain visibly missing. */
 export function UsageChart() {
  const reports=useSentReports(),[metric,setMetric]=useState<'fuel'|'hours'>('fuel'),[range,setRange]=useState<UsageRange>('all')
- const days=useMemo(()=>reports?usageDays(reports,todayISO(),range):null,[reports,range])
- if(!days)return <article className="hc-card hc-usage" aria-busy="true"/>
+ const date=todayISO()
+ const days=useMemo(()=>reports?usageDays(reports,date,range):null,[reports,date,range])
+ if(!days||!reports)return <article className="hc-card hc-usage" aria-busy="true"/>
  const totals=days.reduce((a,d)=>({used:a.used+(d.fuel??0),hours:a.hours+(d.hours??0),received:a.received+(d.received??0)}),{used:0,hours:0,received:0})
  const known=days.filter(d=>d.fuel!==null).length
  return <article className="hc-card hc-usage">
@@ -61,6 +81,7 @@ export function UsageChart() {
   </div>
   <p className="hc-daily-explain">{metric==='fuel'?'كل نقطة هي السولار المستهلك في يوم واحد باللتر، وليست رصيد الخزان.':'كل نقطة تجمع ساعات المولدات التي اشتغلت في اليوم. مثال: مولّدان × 5 ساعات = 10 ساعات تشغيل.'} الفراغ يعني لا يوجد تقرير، والصفر يعني قيمة صفرية مسجّلة.</p>
   <DailyUsagePlot days={days} metric={metric}/>{!known && <p className="hc-daily-note">ما وصلت تقارير توليد بهالمدة؛ الأيام معروضة بدون قيم.</p>}
+  <UsageComparison reports={reports} date={date}/>
   <div className="hc-minis"><div><small>إجمالي الاستهلاك</small><b className="num">{formatNumber(totals.used)} لتر</b></div><div><small>إجمالي الوارد</small><b className="num">{formatNumber(totals.received)} لتر</b></div><div><small>إجمالي ساعات المولدات</small><b className="num">{formatNumber(totals.hours)} ساعة</b></div><div><small>الاستهلاك لكل ساعة تشغيل</small><b className="num">{totals.hours?formatNumber(totals.used/totals.hours):'—'} لتر/ساعة</b></div></div>
   <details className="hc-daily-data"><summary>عرض جدول الأرقام لكل يوم</summary><ScrollTable label="استهلاك السولار وساعات التشغيل"><table className="tbl"><thead><tr><th>اليوم</th><th>التاريخ</th><th>السولار المستهلك (لتر)</th><th>الوارد (لتر)</th><th>مجموع ساعات المولدات</th></tr></thead><tbody>{[...days].reverse().map(d=><tr key={d.date}><td>{describeDay(d.date).weekday}</td><td><bdi className="num">{usageDate(d.date)}</bdi></td><td>{d.fuel===null?'لا تقرير':formatNumber(d.fuel)}</td><td>{d.received===null?'—':formatNumber(d.received)}</td><td>{d.hours===null?'—':formatNumber(d.hours)}</td></tr>)}</tbody></table></ScrollTable></details>
  </article>
