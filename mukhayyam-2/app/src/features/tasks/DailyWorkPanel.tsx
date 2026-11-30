@@ -1,4 +1,4 @@
-import {dailyWorkLabel,dailyWorkRows} from './dailyWorkRows'
+import {dailyWorkColumns,dailyWorkLabel,dailyWorkRows} from './dailyWorkRows'
 import {createPortal} from 'react-dom'
 import {CalendarDays,ChevronRight,ChevronLeft,Printer,RotateCcw} from 'lucide-react'
 import {TaskPrintSheet} from './TaskPrintSheet'
@@ -22,6 +22,7 @@ export function DailyWorkPanel({initialDay=todayISO(),printPortal=false}:{initia
  const rows=useDayTasks(day,cached),names=useMemo(()=>people?new Map(people.map(p=>[p.id,p.fullName])):undefined,[people]),sealState=useSealWorkState(day,day,names),lines=sealState.lines
  const result=useMemo(()=>dailyWork(rows.rows.filter(t=>t.status==='done' && !!t.completedAt && toISODate(new Date(t.completedAt))===day),lines.filter(l=>l.date===day),types??[]),[rows.rows,lines,day,types])
  const techRows=useMemo(()=>dailyWorkRows(result.tasks,people??[],result.types),[result,people])
+ const columns=useMemo(()=>dailyWorkColumns(techRows),[techRows])
  const total=techRows.reduce((sum,row)=>sum+row.tasks.length,0)
  const contributors=techRows.filter(row=>row.tasks.length).length
  const ready=rows.ready && !rows.busy && !rows.error && !sealState.busy && !sealState.error && !!names
@@ -59,16 +60,25 @@ export function DailyWorkPanel({initialDay=todayISO(),printPortal=false}:{initia
    {techRows.length>contributors && <div className="daily-table-tools">
     <Button variant="ghost" aria-pressed={showAll} onClick={()=>setShowAll(v=>!v)}>{showAll?'اعرض الفنيين اللي أنجزوا فقط':'اعرض كل الفنيين'}</Button>
    </div>}
-   {visibleRows.length ? <ScrollTable label="كشف إنجاز الفنيين"><table className="daily-clean-table">
-    <thead><tr><th scope="col">الفني</th><th scope="col">شو أنجز؟</th><th scope="col">المجموع</th></tr></thead>
-    <tbody>{visibleRows.map(({employee,groups,tasks})=><tr key={employee.id}>
-     <th scope="row">{employee.fullName}</th>
-     <td>{groups.length ? <div className="daily-job-list">{groups.map(group=><button type="button" className="daily-job"
-      key={group.label} onClick={()=>setDetail({name:employee.fullName,tasks:group.tasks})}><span>{group.label}</span><b className="num">{group.tasks.length}</b></button>)}</div> : <span className="muted">ما في عمل مسجّل</span>}</td>
-     <td>{tasks.length ? <button type="button" className="daily-row-total num" aria-label={`تفاصيل أعمال ${employee.fullName}، ${tasks.length}`} onClick={()=>setDetail({name:employee.fullName,tasks})}>{tasks.length}</button> : '—'}</td>
-    </tr>)}</tbody>
-    <tfoot><tr><th scope="row" colSpan={2}>مجموع أعمال الفنيين</th><td className="num">{total}</td></tr></tfoot>
-   </table></ScrollTable> : <p className="daily-table-empty muted">ما في شغل منجز مسجّل لهاليوم.</p>}
+   {visibleRows.length ? <div className="daily-matrix">
+    <ScrollTable label="كشف إنجاز الفنيين"><table className="daily-matrix-table">
+      <thead><tr><th scope="col">الفني</th>{columns.map(column=><th scope="col" key={column.label}>{column.label}</th>)}<th scope="col">المجموع</th></tr></thead>
+      <tbody>{visibleRows.map(({employee,groups,tasks})=>{
+       const work = new Map(groups.map(group=>[group.label,group.tasks]))
+       return <tr key={employee.id}>
+        <th scope="row">{employee.fullName}</th>
+        {columns.map(({label})=>{
+         const cell=work.get(label)
+         return <td key={label}>{cell ? <button type="button" className="daily-matrix-number num"
+          aria-label={`${employee.fullName}، ${label}، ${cell.length}`} onClick={()=>setDetail({name:employee.fullName,tasks:cell})}>{cell.length}</button> : <span className="muted">—</span>}</td>
+        })}
+        <td>{tasks.length ? <button type="button" className="daily-row-total num" aria-label={`تفاصيل أعمال ${employee.fullName}، ${tasks.length}`}
+         onClick={()=>setDetail({name:employee.fullName,tasks})}>{tasks.length}</button> : '—'}</td>
+       </tr>
+      })}</tbody>
+      <tfoot><tr><th scope="row">المجموع</th>{columns.map(column=><td className="num" key={column.label}>{column.total}</td>)}<td className="num">{total}</td></tr></tfoot>
+    </table></ScrollTable>
+   </div> : <p className="daily-table-empty muted">ما في شغل منجز مسجّل لهاليوم.</p>}
   </>}
   {detail && <Dialog open onClose={()=>setDetail(null)} title={`إنجاز ${detail.name}`}><div className="rows">{!detail.tasks.length && <p>ما في شغل منجز بهاليوم.</p>}{detail.tasks.map(t=>{const seals=sealsFor(t);return <article className="card" key={t.id}><b>{dailyWorkLabel(t,result.types.find(ty=>ty.id===t.typeId)?.name ?? '')}{t.number>0?` · مهمة #${t.number}`:' · تسجيل المحاسبة'}</b><p>{t.subscriberName || 'بدون اسم مشترك'}</p><p>{seals.length?`${t.number>0?'الأختام المرتبطة (ضمن نفس العمل)':'الأختام المسجّلة'}: ${seals.join('، ')}`:'بدون ختم'}</p><p>{t.details}</p>{t.completionNotes && <p>{t.completionNotes}</p>}</article>})}</div></Dialog>}
   {printPortal ? createPortal(<TaskPrintSheet day={day} tasks={result.tasks} employees={people??[]} types={result.types} />,document.body) : <TaskPrintSheet day={day} tasks={result.tasks} employees={people??[]} types={result.types} />}

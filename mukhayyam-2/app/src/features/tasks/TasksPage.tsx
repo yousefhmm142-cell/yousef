@@ -20,7 +20,7 @@ import { formatPhone } from '../../lib/phone'
 import { useDocumentTitle } from '../../lib/useDocumentTitle'
 import { useNow } from '../../lib/useNow'
 import type { Employee } from '../../types'
-import { hasPage,isManagerRole } from '../../types'
+import { canViewDailyWork,hasPage,isManagerRole } from '../../types'
 import { Chip } from '../../ui/form'
 import { Avatar,Button,Pill } from '../../ui/primitives'
 import { useZones } from '../distribution/repo'
@@ -76,12 +76,13 @@ export function TasksPage() {
   const today = todayISO()
   const day=pastDay??today
   const dayTasksState=useDayTasks(day,tasks)
+  const canViewStatement = canViewDailyWork(employee)
   const printAsked = params.get('print') === '1'
   useEffect(() => {
     if (!printAsked) return
-    if(employee.role==='manager') navigate('/tasks/daily')
+    if(canViewStatement) navigate('/tasks/daily')
     else setParams({}, { replace: true })
-  }, [printAsked, employee.role, navigate, setParams])
+  }, [printAsked, canViewStatement, navigate, setParams])
   const all = tasks ?? []
   // A call written down, waiting for a technician: shown on its own, above everything.
   const prepared = all.filter((t) => !t.assigneeId && isOpen(t)).sort((a, b) => a.createdAt.localeCompare(b.createdAt))
@@ -166,7 +167,7 @@ export function TasksPage() {
       </div>}
 
       <div className="ph-actions task-actions">
-        {employee.role==='manager' && <Button className="tasks-daily-entry" variant="secondary" size="lg" icon={<Printer size={18} />} onClick={() => navigate('/tasks/daily')}>كشف إنجاز الفنيين</Button>}
+        {canViewStatement && <Button className="tasks-daily-entry" variant="secondary" size="lg" icon={<Printer size={18} />} onClick={() => navigate('/tasks/daily')}>كشف إنجاز الفنيين</Button>}
         <Button variant="secondary" size="lg" icon={<ListChecks size={18} />} onClick={() => setParams({ view: 'archive' })}>أرشيف الفنيين</Button>
         <Button variant="secondary" size="lg" icon={<UserRound size={18} />} onClick={() => navigate('/subscriber')}>ملف مشترك</Button>
         {hasPage(employee, 'seal-work') && <Button variant="secondary" size="lg" icon={<ScrollText size={18} />} onClick={() => navigate('/tasks/seal-work')} className={isManagerRole(employee.role) ? undefined : 'desk-only'}>

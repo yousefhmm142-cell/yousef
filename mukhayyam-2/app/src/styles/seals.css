@@ -395,7 +395,7 @@ table.seal-table tbody tr:hover { background: color-mix(in srgb, var(--brand) 5%
 .seals .seal-row>.seal-pill { display: grid; grid-template-columns: 9px auto; justify-content: center; gap: 4px 7px; max-width: 100%; }
 .seals .seal-row>.seal-pill small { grid-column: 1 / -1; text-align: center; font-size: var(--fs-xs); color: var(--muted); }
 .seals-main>.card,.seals .table-wrap { min-width: 0; max-width: 100%; }
-.seals .table-wrap { overflow: auto; overscroll-behavior: contain; }
+.seals .table-wrap { overflow: auto; overscroll-behavior: contain auto; }
 .seals-main { grid-template-columns: minmax(0,1fr); }
 .seals .filters { min-width: 0; max-width: 100%; }
 .seals .filters>.segmented { flex-wrap: wrap; max-width: 100%; }

@@ -38,3 +38,12 @@ export function dailyWorkRows(tasks: Task[], employees: Employee[], types: TaskT
       return { employee, groups, tasks: groups.flatMap(group => group.tasks) }
     })
 }
+
+export function dailyWorkColumns(rows: ReturnType<typeof dailyWorkRows>) {
+  const totals = new Map<string, number>()
+  for (const row of rows) {
+    for (const group of row.groups) totals.set(group.label, (totals.get(group.label) ?? 0) + group.tasks.length)
+  }
+  return [...totals].sort(([a, ac], [b, bc]) => bc - ac || a.localeCompare(b, 'ar'))
+    .map(([label, total]) => ({ label, total }))
+}

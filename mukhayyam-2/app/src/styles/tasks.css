@@ -363,27 +363,27 @@
 
 .daily-table-tools { display:flex; justify-content:flex-end; margin-block:8px; }
 .daily-table-empty { text-align:center; padding:22px; border:1px dashed var(--line); border-radius:14px; }
-.daily-clean-table { width:100%; min-width:0; table-layout:fixed; border-collapse:separate; border-spacing:0; color:var(--ink); }
-.daily-clean-table th,.daily-clean-table td { padding:12px; text-align:start; vertical-align:middle; border-bottom:1px solid var(--line); overflow-wrap:anywhere; }
-.daily-clean-table thead th { background:var(--sunken); font-size:var(--fs-sm); }
-.daily-clean-table thead th:first-child { width:25%; }
-.daily-clean-table thead th:last-child { width:76px; white-space:nowrap; }
-.daily-clean-table :is(thead,tbody,tfoot) tr > :last-child { text-align:center; }
-.daily-clean-table tbody th { font-size:var(--fs-sm); }
-.daily-clean-table tbody tr:nth-child(even) { background:color-mix(in srgb,var(--ink) 3%,transparent); }
-.daily-clean-table tfoot :is(th,td) { background:var(--brand-soft); font-weight:800; }
-.daily-clean-table tfoot tr > th:first-child { text-align:start; }
-.daily-clean-table tfoot td { color:var(--brand-text); }
-.daily-job-list { display:flex; flex-wrap:wrap; gap:6px; }
-.daily-job { display:inline-flex; align-items:center; gap:8px; max-width:100%; min-height:36px; padding:6px 9px; border:1px solid var(--line); border-radius:10px; background:var(--surface); color:var(--ink); font:inherit; font-size:var(--fs-sm); text-align:start; cursor:pointer; }
-.daily-job:hover,.daily-row-total:hover { border-color:var(--brand-text); }
-.daily-job b,.daily-row-total { flex:none; border-radius:8px; color:var(--brand-text); background:var(--brand-soft); padding:3px 7px; }
-.daily-row-total { min-width:42px; min-height:38px; border:1px solid transparent; font:inherit; font-weight:800; cursor:pointer; }
-.task-form .tf-work { text-align:start; overflow-wrap:anywhere; }
-.task-form .tf-work span { display:inline-block; max-width:100%; margin-inline-end:10px; }
+.daily-matrix { min-width:0; }
+.daily-matrix .table-wrap { border:1px solid var(--line); border-radius:14px; background:var(--surface); }
+.daily-matrix-table { width:100%; border-collapse:separate; border-spacing:0; color:var(--ink); font-size:var(--fs-sm); }
+.daily-matrix-table th,.daily-matrix-table td { padding:9px 10px; text-align:center; vertical-align:middle; min-width:92px; border-bottom:1px solid var(--line); }
+.daily-matrix-table th { line-height:1.45; }
+.daily-matrix-table thead th { position:sticky; top:0; z-index:2; background:var(--surface-2); padding-block:13px; overflow-wrap:anywhere; }
+.daily-matrix-table tr > :first-child { position:sticky; inset-inline-start:0; z-index:1; min-width:138px; max-width:170px; text-align:start; background:var(--surface); border-inline-end:1px solid var(--line); }
+.daily-matrix-table thead tr > :first-child { z-index:3; background:var(--surface-2); }
+.daily-matrix-table tr > :last-child { min-width:68px; }
+.daily-matrix-table tbody tr:nth-child(even) { background:color-mix(in srgb,var(--ink) 3%,transparent); }
+.daily-matrix-table tfoot th,.daily-matrix-table tfoot td { background:var(--brand-soft); font-weight:800; border-bottom:0; border-top:1px solid var(--line); }
+.daily-matrix-table tfoot td:last-child { color:var(--brand-text); }
+.daily-matrix-number,.daily-row-total { min-width:38px; min-height:36px; padding:3px 8px; border:1px solid var(--line); border-radius:9px; color:var(--ink); background:var(--surface); font:inherit; font-weight:800; cursor:pointer; }
+.daily-row-total { color:var(--brand-text); background:var(--brand-soft); }
+.daily-matrix-number:hover,.daily-row-total:hover { border-color:var(--brand-text); }
 @media (max-width:480px) {
-  .daily-clean-table th,.daily-clean-table td { padding:8px 5px; }
-  .daily-clean-table thead th:first-child { width:27%; }
-  .daily-clean-table thead th:last-child { width:68px; }
-  .daily-job { gap:4px; padding:5px; }
+  .daily-matrix-table th,.daily-matrix-table td { padding:7px; min-width:82px; }
+  .daily-matrix-table tr > :first-child { min-width:103px; max-width:122px; }
+}
+
+@media print {
+ .task-print-part + .task-print-part { margin-top:14px; }
+ .tasks-print .task-form th { overflow-wrap:anywhere; }
 }

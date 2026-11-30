@@ -16,7 +16,7 @@ import { SiteHistoryPage } from '../features/sheets/SiteHistoryPage'
 import { NotFound, RouteError } from '../pages/states'
 import { hasPage, isManagerRole, isSiteRole, SITE_ROLES, type Role } from '../types'
 import { AppShell } from './AppShell'
-import { FillGate, RequireAuth, RoleGate, SealsGate, PageGate, ReadingsGate } from './guards'
+import { DailyWorkGate, FillGate, RequireAuth, RoleGate, SealsGate, PageGate, ReadingsGate } from './guards'
 
 // Screens most phones never open load only when first opened, so the app starts faster.
 const page = <T,>(load: () => Promise<T>, name: keyof T) =>
@@ -86,7 +86,7 @@ export const router = createBrowserRouter([
           // Older links.
           { path: 'distribution/entry/:date', element: <FillGate page="distribution"><DistributionEntryPage /></FillGate> },
           { path: 'history', element: <RoleGate roles={site}><SiteHistoryPage /></RoleGate> },
-          { path: 'tasks/daily', element: <RoleGate roles={['manager']}><Lazy><DailyTasksPage /></Lazy></RoleGate> },
+          { path: 'tasks/daily', element: <DailyWorkGate><Lazy><DailyTasksPage /></Lazy></DailyWorkGate> },
           { path: 'tasks', element: <PageGate page="tasks"><Lazy><TasksPage /></Lazy></PageGate> },
           { path: 'subscriber', element: <PageGate page="tasks"><Lazy><SubscriberPage /></Lazy></PageGate> },
           { path: 'tasks/seal-work', element: <PageGate page="seal-work"><Lazy><SealWorkPage /></Lazy></PageGate> },

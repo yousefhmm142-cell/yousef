@@ -3,7 +3,7 @@ import { Navigate, Outlet, useLocation } from 'react-router'
 import { useAuth, useEmployee } from '../auth/AuthProvider'
 import { NoAccess } from '../pages/states'
 import { Splash } from '../pages/Splash'
-import { hasPage, usesSeals, type PageKey, type Role } from '../types'
+import { canViewDailyWork, hasPage, usesSeals, type PageKey, type Role } from '../types'
 
 export function RequireAuth() {
   const { state } = useAuth()
@@ -53,4 +53,8 @@ export function PageGate({ page, roles, children }: { page: PageKey; roles?: Rol
   ) : (
     children
   )
+}
+
+export function DailyWorkGate({ children }: { children: ReactNode }) {
+  return canViewDailyWork(useEmployee()) ? children : <NoAccess />
 }

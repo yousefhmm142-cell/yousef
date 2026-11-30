@@ -69,3 +69,7 @@ export type PageKey = (typeof GRANTABLE_PAGES)[number]['key']
 
 /** Managers see every page; anyone else only the pages given to them. */
 export const hasPage = (e: Pick<Employee, 'role' | 'pages'>, key: PageKey) => e.role === 'admin' || e.role === 'manager' || !!e.pages?.includes(key)
+
+/** The tasks office can open the daily statement when granted both source pages. */
+export const canViewDailyWork = (e: Pick<Employee, 'role' | 'pages'>) =>
+  e.role === 'manager' || (e.role === 'staff' && hasPage(e, 'tasks') && hasPage(e, 'seal-work'))
