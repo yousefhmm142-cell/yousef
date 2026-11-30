@@ -1,6 +1,7 @@
+import { generatorRecordedLoads, type GeneratorHourValues } from '../sheets/generatorHours'
 import type { ISODate } from '../../lib/dates'
 import { sum } from '../../lib/numbers'
-import { GENERATION_BANDS, emptyBandValues, readBandValues, hasBandValues, type BandValues, type LoadUnit, type Loads } from '../sheets/loads'
+import { GENERATION_BANDS, emptyBandValues, readBandValues, type BandValues, type LoadUnit, type Loads } from '../sheets/loads'
 import { blankMeta, newId, type SheetMeta } from '../sheets/workflow'
 
 export { isEditableStatus, newId, statusInfo, type SheetStatus } from '../sheets/workflow'
@@ -132,6 +133,7 @@ export interface GeneratorLog {
   loads: Loads
   /** The paper's loads table: one reading in every hour band (9 · 12 · 3 · 6 · 9 · 12); an empty hour is a dash. */
   bandLoads: BandValues
+  hourlyLoads?: GeneratorHourValues
   /** Original report fields retained when distribution supplies the displayed readings. */
   storedLoads?: {loadUnit:LoadUnit;loads:Loads;bandLoads:BandValues}
   temperatureC: number | null
@@ -290,10 +292,11 @@ export const toBar = (value: number, unit: PressureUnit) => (unit === 'psi' ? va
  * The loads a generator carried, for the alerts: its three phases when they were typed (older reports),
  * otherwise its highest hourly reading on all three phases (the table has one figure per hour).
  */
-export function logLoads(log: Pick<GeneratorLog, 'loads' | 'bandLoads'>): { loads: Loads; byPhase: boolean } | null {
+export function logLoads(log: Pick<GeneratorLog, 'loads' | 'bandLoads' | 'hourlyLoads'>): { loads: Loads; byPhase: boolean } | null {
   if (log.loads.every((l) => l !== null)) return { loads: log.loads, byPhase: true }
-  if (!hasBandValues(log.bandLoads)) return null
-  const peak = Math.max(...log.bandLoads.filter((x): x is number => x !== null))
+  const readings = generatorRecordedLoads({band_loads:log.bandLoads,hourly_loads:log.hourlyLoads}).filter((x): x is number => x !== null)
+  if (!readings.length) return null
+  const peak = Math.max(...readings)
   return { loads: [peak, peak, peak], byPhase: false }
 }
 

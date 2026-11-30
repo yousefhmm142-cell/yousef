@@ -1,3 +1,4 @@
+import type { GeneratorHourValues } from '../sheets/generatorHours'
 import type { ISODate } from '../../lib/dates'
 import type { SheetStatus } from '../sheets/workflow'
 import { fromTime, num, text, toTime, type ChildRows } from '../sheets/remote'
@@ -10,10 +11,10 @@ import { readBandValues, type LoadUnit } from '../sheets/loads'
 export const REPORT_SELECT =
   'id, report_date, status, general_notes, created_by, submitted_by, submitted_at, approved_by, approved_at,' +
   ' returned_reason, recorded_offline, updated_at,' +
-  ' site_report_fuel(*), generator_day_logs(*, generator_runs(*)), maintenance_logs(*), generator_load_entries(generator_id,load_unit,band_loads)'
+  ' site_report_fuel(*), generator_day_logs(*, generator_runs(*)), maintenance_logs(*), generator_load_entries(generator_id,load_unit,band_loads,hourly_loads)'
 
 export interface ReportRow {
-  generator_load_entries?: Array<{generator_id:number;load_unit:LoadUnit;band_loads:unknown}>
+  generator_load_entries?: Array<{generator_id:number;load_unit:LoadUnit;band_loads:unknown;hourly_loads?:GeneratorHourValues}>
   id: string
   report_date: ISODate
   status: SheetStatus
@@ -186,7 +187,7 @@ export function reportFromRow(row: ReportRow): SiteReport {
       .map((g) => {
         const entered=row.generator_load_entries?.find(e=>e.generator_id===g.generator_id)
         return {
-        ...(entered?{storedLoads:{loadUnit:g.load_unit,loads:[num(g.load_l1),num(g.load_l2),num(g.load_l3)] as [number|null,number|null,number|null],bandLoads:readBandValues(g.band_loads)}}:{}),
+        ...(entered?{hourlyLoads:entered.hourly_loads,storedLoads:{loadUnit:g.load_unit,loads:[num(g.load_l1),num(g.load_l2),num(g.load_l3)] as [number|null,number|null,number|null],bandLoads:readBandValues(g.band_loads)}}:{}),
         id: g.id,
         generatorId: g.generator_id,
         didRun: g.did_run,

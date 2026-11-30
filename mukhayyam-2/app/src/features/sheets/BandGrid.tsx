@@ -16,7 +16,9 @@ interface BandGridProps {
   values: ReadonlyArray<ReadonlyArray<number | null>>
   onChange(band: number, row: number, value: number | null): void
   max?: number
-  suggested?: ReadonlyArray<number | null>
+  suggested?: ReadonlyArray<{ row: number; value: number } | null>
+  labels?: ReadonlyArray<ReadonlyArray<string>>
+  averageCaption?: string
   /** A row under the bands with the mean of each one, shown once all its readings are typed. */
   average?: ReadonlyArray<number | null>
   unit?: string
@@ -24,7 +26,7 @@ interface BandGridProps {
   name: string
 }
 
-export function BandGrid({ bands=BANDS, rows, values, onChange, max, average, unit, name, suggested }: BandGridProps) {
+export function BandGrid({ bands=BANDS, rows, values, onChange, max, average, unit, name, suggested, labels, averageCaption }: BandGridProps) {
   function onKeyDown(e: KeyboardEvent<HTMLDivElement>) {
     const t = e.target as HTMLInputElement
     if (!t.matches?.('input[data-bg-b]')) return
@@ -41,7 +43,9 @@ export function BandGrid({ bands=BANDS, rows, values, onChange, max, average, un
   }
 
   return (
-    <div className="bg-wrap" data-extended={bands.length>6 || undefined}><div className="bg" style={{gridTemplateColumns:`repeat(${bands.length},minmax(0,1fr))`}} onKeyDown={onKeyDown} role="group" aria-label={`الأحمال حسب الساعة: ${name}`}>
+    <div className="bg-wrap" data-extended={bands.length>6 || undefined}><div className="bg" data-hourly={!!labels || undefined} style={{gridTemplateColumns:`repeat(${bands.length},minmax(0,1fr))`}} onKeyDown={onKeyDown} role="group" aria-label={`الأحمال حسب الساعة: ${name}`}>
+      {labels && bands.map((_,b)=><span key={`period-${b}`} className="bg-period" aria-hidden="true"
+        style={{gridColumn:b+1,gridRow:`1 / ${rows+3}`}} />)}
       {/* Heads first, then the boxes hour by hour (this is the order Enter and Tab follow). */}
       {bands.map((band, b) => (
         <div key={`h${b}`} className="bg-h" style={{ gridColumn: b + 1, gridRow: 1 }}>
@@ -50,7 +54,7 @@ export function BandGrid({ bands=BANDS, rows, values, onChange, max, average, un
         </div>
       ))}
       {bands.flatMap((band, b) =>
-        Array.from({ length: rows }, (_, r) => (
+        Array.from({ length: labels?.[b]?.length ?? rows }, (_, r) => (
           <BandCell
             key={`${b}-${r}`}
             band={b}
@@ -59,41 +63,42 @@ export function BandGrid({ bands=BANDS, rows, values, onChange, max, average, un
             gridRow={r + 2}
             value={values[b]?.[r] ?? null}
             max={max}
-            label={`${name}، الساعة ${band.range}${rows > 1 ? `، القراءة ${r + 1}` : ''}`}
+            hourLabel={labels?.[b]?.[r]}
+            label={`${name}، الساعة ${labels?.[b]?.[r] ?? band.range}${!labels && rows > 1 ? `، القراءة ${r + 1}` : ''}`}
             onChange={(v) => onChange(b, r, v)}
           />
         )),
       )}
-      {suggested?.map((value,b)=>value !== null && values[b]?.[0] == null && (
-        <button key={`suggest-${b}`} type="button" className="bg-suggestion" title={`نفس السابق · ${formatAmount(value)} ${unit ?? ''}`}
-          aria-label={`${name}، الساعة ${bands[b]?.range}، نفس السابق ${formatAmount(value)} ${unit ?? ''}`}
-          style={{ gridColumn:b+1, gridRow:rows+2 }}
+      {suggested?.map((hint,b)=>hint && values[b]?.[hint.row] == null && (
+        <button key={`suggest-${b}`} type="button" className="bg-suggestion"
+          aria-label={`${name}، الساعة ${labels?.[b]?.[hint.row] ?? bands[b]?.range}، نفس السابق ${formatAmount(hint.value)} ${unit ?? ''}`}
+          style={{ gridColumn:b+1, gridRow:rows+(average ? 3 : 2) }}
           onClick={e=>{
-            const input=e.currentTarget.parentElement?.querySelector<HTMLInputElement>(`input[data-bg-b="${b}"][data-bg-r="0"]`)
-            if (input?.value === '') onChange(b,0,value)
+            const input=e.currentTarget.parentElement?.querySelector<HTMLInputElement>(`input[data-bg-b="${b}"][data-bg-r="${hint.row}"]`)
+            if (input?.value === '') onChange(b,hint.row,hint.value)
           }}>
-          <span>نفس السابق؟</span><b className="num">{formatAmount(value)} <small>{unit}</small></b>
+          <span>نفس السابق؟</span><b className="num">{formatAmount(hint.value)} <small>{unit}</small></b>
         </button>
       ))}
       {average &&
         bands.map((band, b) => (
           <div key={`a${b}`} className="bg-avg" style={{ gridColumn: b + 1, gridRow: rows + 2 }} aria-label={`متوسط الساعة ${band.range}`}>
-            {average[b] === null || average[b] === undefined ? <span className="bg-dash">—</span> : <b className="num">{formatAmount(average[b]!)}</b>}
+            {labels && <small>متوسط الفترة</small>}{average[b] === null || average[b] === undefined ? <span className="bg-dash">—</span> : <b className="num">{formatAmount(average[b]!)}</b>}
           </div>
         ))}
-      {average && <p className="bg-cap" style={{ gridColumn: '1 / -1', gridRow: rows + 3 }}>الصف الأخير: المتوسط الحسابي للقراءات الثلاثة{unit ? ` (${unit})` : ''}</p>}
+      {average && averageCaption!=='' && <p className="bg-cap" style={{ gridColumn: '1 / -1', gridRow: rows + 3 }}>{averageCaption ?? 'الصف الأخير: المتوسط الحسابي للقراءات الثلاثة'}{unit ? ` (${unit})` : ''}</p>}
     </div></div>
   )
 }
 
-function BandCell({ band, row, col, gridRow, value, max, label, onChange }: { band: number; row: number; col: number; gridRow: number; value: number | null; max?: number; label: string; onChange(v: number | null): void }) {
+function BandCell({ band, row, col, gridRow, value, max, label, hourLabel, onChange }: { band: number; row: number; col: number; gridRow: number; value: number | null; max?: number; label: string; hourLabel?: string; onChange(v: number | null): void }) {
   const [focused, setFocused] = useState(false)
   const [text, setText] = useState(value === null ? '' : String(value))
   useEffect(() => {
     if (!focused) setText(value === null ? '' : String(value))
   }, [value, focused])
   const tooBig = max !== undefined && value !== null && value > max
-  return (
+  const input = (
     <input
       data-nav
       data-bg-b={band}
@@ -102,7 +107,7 @@ function BandCell({ band, row, col, gridRow, value, max, label, onChange }: { ba
       data-filled={value !== null || undefined}
       aria-invalid={tooBig || undefined}
       aria-label={label}
-      style={{ gridColumn: col, gridRow }}
+      style={hourLabel ? undefined : { gridColumn: col, gridRow }}
       inputMode="decimal"
       enterKeyHint="next"
       autoComplete="off"
@@ -128,4 +133,5 @@ function BandCell({ band, row, col, gridRow, value, max, label, onChange }: { ba
       }}
     />
   )
+  return hourLabel ? <label className="bg-hour" style={{ gridColumn: col, gridRow }}><span>{hourLabel}</span>{input}</label> : input
 }

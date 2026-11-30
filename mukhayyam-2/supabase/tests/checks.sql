@@ -1294,4 +1294,21 @@ reset role;set role anon;
 select test.fails($$select * from prepared_task_notifications()$$,'%permission denied%','anonymous preparation feed is denied');
 reset role;
 
+-- A generator stores each hour and derives compatible period averages atomically.
+select test.login('رامي أبو عجوة');set role authenticated;
+select generator_load_patch('2026-10-18',(select generator_id from generator_hourly_loads_for_day('2026-10-18') where name='مولد الأحمال'),'{"h9":120,"h10":150,"h11":0,"h24":90}',null,'3b565e26-6e68-4a88-9c35-6e9b980d717b',current_employee_id());
+select test.ok(exists(select 1 from generator_hourly_loads_for_day('2026-10-18') where name='مولد الأحمال' and hourly_loads->>'9'='120' and hourly_loads->>'11'='0' and (band_loads->>1)::numeric=90 and (band_loads->>6)::numeric=90),'hourly reads and averages round-trip including zero and midnight');
+select generator_load_patch('2026-10-18',(select generator_id from generator_hourly_loads_for_day('2026-10-18') where name='مولد الأحمال'),'{"h10":null}',null,gen_random_uuid(),current_employee_id());
+select generator_load_patch('2026-10-18',(select generator_id from generator_hourly_loads_for_day('2026-10-18') where name='مولد الأحمال'),'{"h10":150}',null,'3b565e26-6e68-4a88-9c35-6e9b980d717b',current_employee_id());
+select test.ok(exists(select 1 from generator_hourly_loads_for_day('2026-10-18') where name='مولد الأحمال' and hourly_loads->'10'='null' and (band_loads->>1)::numeric=60),'clear excludes a reading and retry cannot resurrect it');
+select test.fails($$select generator_load_patch('2026-10-18',(select generator_id from generator_hourly_loads_for_day('2026-10-18') where name='مولد الأحمال'),'{"1":200}',null,gen_random_uuid(),current_employee_id())$$,'%hourly_loads_exist%','legacy edits cannot overwrite an hourly period');
+select test.fails($$select generator_load_patch('2026-10-18',(select generator_id from generator_hourly_loads_for_day('2026-10-18') where name='مولد الأحمال'),'{"h27":10}',null,gen_random_uuid(),current_employee_id())$$,'%invalid_load_band%','hour 27 is outside the last period');
+select test.fails($$select generator_load_patch('2026-10-18',(select generator_id from generator_hourly_loads_for_day('2026-10-18') where name='مولد الأحمال'),'{"h8":5001}','A',gen_random_uuid(),current_employee_id())$$,'%invalid_load_value%','hourly reading range enforced for amperes');
+reset role;update employees set pages=array['distribution'] where full_name='موظف إداري';
+select test.login('موظف إداري');set role authenticated;
+select test.fails($$select generator_load_patch('2026-10-18',(select generator_id from generator_hourly_loads_for_day('2026-10-18') where name='مولد الأحمال'),'{"h8":125}',null,gen_random_uuid(),current_employee_id())$$,'%closed%','hourly writes respect submitted distribution lock');
+reset role;set role anon;
+select test.fails($$select * from generator_hourly_loads_for_day('2026-10-18')$$,'%permission denied%','hourly readings require an authenticated caller');
+reset role;
+
 \echo 'ALL CHECKS PASSED'

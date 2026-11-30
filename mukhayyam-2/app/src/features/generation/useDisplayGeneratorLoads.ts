@@ -20,7 +20,7 @@ export function useDisplayGeneratorLoads(date:string){
    const sb=getSupabase();if(isDemo || !navigator.onLine || !sb)return
    const request=++sequence
    try{
-    const result=await sb.from('generator_load_entries').select('generator_id,load_unit,band_loads').eq('load_date',date)
+    const result=await sb.from('generator_load_entries').select('generator_id,load_unit,band_loads,hourly_loads').eq('load_date',date)
     if(!result.error && alive && request===sequence)await setMeta(key,{key,date,rows:result.data ?? []})
    }catch{/* Keep the last safe readings and the existing global connection indicator. */}
   }

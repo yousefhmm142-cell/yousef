@@ -29,6 +29,13 @@ describe('distribution load display',()=>{
   const shown=displayGeneratorLog(base(),[{generator_id:1,load_unit:'A',band_loads:[10,null,null,null,null,null,null]}],[action])
   expect(shown.bandLoads[6]).toBe(80);expect(shown.loadUnit).toBe('kW');expect(generatorLoadSummary(shown,200,230).average).toBe(45)
  })
+ it('uses raw hourly peaks and a weighted daily average while retaining period averages',()=>{
+  const row={generator_id:1,load_unit:'A' as const,band_loads:[150,10],hourly_loads:{'7':100,'8':200,'9':10}}
+  const action={id:'clear',label:'Hourly load',op:'rpc',table:'generator_load_patch',row:{p_generator:1,p_changes:{h7:null,h9:0}}} as Action
+  const shown=displayGeneratorLog(base(),[row],[action])
+  expect(shown.bandLoads.slice(0,2)).toEqual([200,0])
+  expect(generatorLoadSummary(shown,200,230)).toMatchObject({peak:200,average:100})
+ })
  it('uses cached distribution hours for a local draft but retains historical phases without hours',()=>{
   const log=base();log.loads=[20,30,40]
   expect(generatorLoadSummary(displayGeneratorLog(log,[],[],[{generator_id:1,load_unit:'A',band_loads:[120,null,null,null,null,null,null]}]),200,230).peak).toBe(120)
