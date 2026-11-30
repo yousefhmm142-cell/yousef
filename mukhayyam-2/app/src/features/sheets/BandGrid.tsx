@@ -1,6 +1,7 @@
 import { useEffect, useState, type KeyboardEvent } from 'react'
 import { cleanDecimalInput, formatAmount, parseDecimal } from '../../lib/numbers'
 import { BANDS } from './loads'
+import { hourLabel } from './generatorHours'
 
 // The paper's loads table, to type into: one column for each hour band (9 · 12 · 3 · 6 · 9 · 12) and the
 // readings of that band stacked in it. Built for fast typing:
@@ -10,7 +11,7 @@ import { BANDS } from './loads'
 
 interface BandGridProps {
   /** How many readings in every band (3 for a zone, 1 for a generator). */
-  bands?: ReadonlyArray<{label:string;range:string}>
+  bands?: ReadonlyArray<{label:string;range:string;from?:number;to?:number}>
   rows: number
   /** [band][row] */
   values: ReadonlyArray<ReadonlyArray<number | null>>
@@ -32,14 +33,20 @@ export function BandGrid({ bands=BANDS, rows, values, onChange, max, average, un
     const b = Number(t.dataset.bgB)
     const r = Number(t.dataset.bgR)
     // On the paper the first hour is on the right, so the next hour is to the left.
-    if (labels && (e.key === 'ArrowLeft' || e.key === 'ArrowRight')) {
-      const fields = Array.from(e.currentTarget.querySelectorAll<HTMLInputElement>('input[data-bg-b]'))
-      const next = fields[fields.indexOf(t) + (e.key === 'ArrowLeft' ? 1 : -1)]
-      if (next) { e.preventDefault(); next.focus() }
+    if (e.nativeEvent.isComposing || e.altKey || e.ctrlKey || e.metaKey || e.shiftKey) return
+    const key = e.key === 'Left' ? 'ArrowLeft' : e.key === 'Right' ? 'ArrowRight' : e.key
+    if (labels && (key === 'ArrowLeft' || key === 'ArrowRight')) {
+      const fields = Array.from(e.currentTarget.querySelectorAll<HTMLInputElement>('input[data-bg-b]:enabled'))
+      const at = fields.indexOf(t)
+      if (at < 0) return
+      const next = fields[at + (key === 'ArrowLeft' ? 1 : -1)]
+      e.preventDefault()
+      // A physical left arrow advances in this RTL grid, including across period cards.
+      next?.focus()
       return
     }
     const to =
-      e.key === 'ArrowLeft' ? [b + 1, r] : e.key === 'ArrowRight' ? [b - 1, r] : e.key === 'ArrowDown' ? [b, r + 1] : e.key === 'ArrowUp' ? [b, r - 1] : null
+      key === 'ArrowLeft' ? [b + 1, r] : key === 'ArrowRight' ? [b - 1, r] : e.key === 'ArrowDown' ? [b, r + 1] : e.key === 'ArrowUp' ? [b, r - 1] : null
     if (!to) return
     const next = e.currentTarget.querySelector<HTMLInputElement>(`input[data-bg-b="${to[0]}"][data-bg-r="${to[1]}"]`)
     if (!next) return
@@ -48,12 +55,22 @@ export function BandGrid({ bands=BANDS, rows, values, onChange, max, average, un
   }
 
   if (labels) return (
-    <div className="bg-hourly-cards" onKeyDown={onKeyDown} role="group" aria-label={`الأحمال حسب الساعة: ${name}`}>
+    <div className="bg-hourly-cards" dir="rtl" onKeyDownCapture={onKeyDown} role="group" aria-label={`الأحمال حسب الساعة: ${name}`}>
       {bands.map((band, b) => {
         const hint = suggested?.[b]
         const mean = average?.[b] ?? null
         return <div className="bg-hourly-period" key={b}>
-          <div className="bg-period-heading"><b>الفترة</b><bdi className="num" dir="ltr">{band.range}</bdi></div>
+          <div className="bg-period-heading">
+            <span>الفترة</span>
+            <strong className="bg-period-range num" dir="ltr">
+              {band.from !== undefined && band.to !== undefined ? <>
+                <PeriodTime minutes={band.from} />
+                <span className="bg-period-dash" aria-hidden="true">–</span>
+                <span className="sr-only">إلى</span>
+                <PeriodTime minutes={band.to} />
+              </> : <bdi>{band.range}</bdi>}
+            </strong>
+          </div>
           <div className="bg-hourly-inputs">
             {labels[b]?.map((hourLabel, r) => (
               <BandCell key={hourLabel} band={b} row={r} col={r+1} gridRow={1} value={values[b]?.[r] ?? null}
@@ -107,6 +124,11 @@ export function BandGrid({ bands=BANDS, rows, values, onChange, max, average, un
       {average && <p className="bg-cap" style={{ gridColumn: '1 / -1', gridRow: rows + 3 }}>الصف الأخير: المتوسط الحسابي للقراءات الثلاثة{unit ? ` (${unit})` : ''}</p>}
     </div></div>
   )
+}
+
+function PeriodTime({ minutes }: { minutes: number }) {
+  const [hour, meridiem] = hourLabel(minutes / 60).split(' ')
+  return <span className="bg-period-time"><bdi>{hour}</bdi><small>{meridiem}</small></span>
 }
 
 function BandCell({ band, row, col, gridRow, value, max, label, hourLabel, onChange }: { band: number; row: number; col: number; gridRow: number; value: number | null; max?: number; label: string; hourLabel?: string; onChange(v: number | null): void }) {

@@ -379,8 +379,12 @@
 .bg-hourly-cards { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,220px),1fr)); gap:10px; }
 .bg-hourly-period { display:grid; align-content:start; gap:8px; min-width:0; padding:10px; border:1px solid var(--line); border-radius:14px; background:var(--sunken); }
 .bg-period-heading,.bg-period-mean { display:flex; align-items:center; justify-content:space-between; gap:6px; }
-.bg-period-heading { color:var(--ink); font-size:var(--fs-sm); }
-.bg-period-heading bdi,.bg-period-mean b { color:var(--brand-text); font-weight:800; }
+.bg-period-heading { min-height:36px; flex-wrap:wrap; color:var(--muted); font-size:var(--fs-sm); }
+.bg-period-range { display:inline-flex; align-items:baseline; gap:5px; color:var(--brand-text); font-size:1.55rem; line-height:1.15; font-weight:800; font-variant-numeric:tabular-nums; white-space:nowrap; }
+.bg-period-time { display:inline-flex; align-items:baseline; gap:2px; }
+.bg-period-time small { font-size:.8rem; }
+.bg-period-dash { color:var(--muted); font-size:1.1rem; }
+.bg-period-mean b { color:var(--brand-text); font-weight:800; }
 .bg-hourly-inputs { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:6px; }
 .bg-hour { display:grid; min-width:0; gap:3px; text-align:center; }
 .bg-hour>span { color:var(--muted); font-size:12px; }

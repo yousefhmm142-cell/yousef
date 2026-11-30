@@ -67,7 +67,7 @@ export function GeneratorLoadsPanel({date}:{date:string}){
   },{background:true}).catch(()=>{if(alive.current)setError('تعذّر حفظ التعديل على الجهاز. أعد المحاولة قبل مغادرة الصفحة.')}).finally(()=>writing.current--)
  }
  return <section id="generator-loads" className="distribution-generator-loads" onKeyDown={advanceOnEnter} aria-label="أحمال المولدات اليومية">
-  <header><h2>أحمال المولدات</h2><p className="muted">سجّل قراءة كل ساعة. متوسط كل فترة بيظهر بتقرير التوليد.</p><small role="status" className="muted">{pending?'انحفظت على جهازك · بانتظار المزامنة':'كل تعديل بينحفظ لحاله'}</small></header>
+  <header><h2>أحمال المولدات</h2><p className="muted">سجّل قراءة كل ساعة. استخدم سهم اليسار للخانة التالية وسهم اليمين للرجوع.</p><small role="status" className="muted">{pending?'انحفظت على جهازك · بانتظار المزامنة':'كل تعديل بينحفظ لحاله'}</small></header>
   {error && <div className="banner warn" role="status"><p>{error}</p><button type="button" className="btn" onClick={()=>void load()}>تحديث الأحمال</button></div>}
   {!cached?.length ? loading?<Skeleton kind="cards"/>:<p className="muted">{navigator.onLine?'ما في مولدات مسجّلة لهذا اليوم.':'افتح هذا القسم مرة مع الإنترنت لتحميل المولدات.'}</p> : cached.map(row=>{
    const r=applyGeneratorLoadChanges(row,{})
