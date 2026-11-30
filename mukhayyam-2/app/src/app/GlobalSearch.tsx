@@ -1,6 +1,6 @@
 import { useLiveQuery } from 'dexie-react-hooks'
 import { CornerDownLeft, FileText, Hash, Search, Stamp, UserRound, Users, WifiOff, X } from 'lucide-react'
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { useNavigate } from 'react-router'
 import { useEmployee } from '../auth/AuthProvider'
 import { isDemo } from '../config'
@@ -31,7 +31,7 @@ export function SearchButton({ className }: { className?: string }) {
 /** The search window, mounted once in the shell: Ctrl+K, «/» outside a text box, or openSearch(). */
 export function GlobalSearch() {
   const [open, setOpen] = useState(false)
-  useEffect(() => {
+  useLayoutEffect(() => {
     function onKey(e: KeyboardEvent) {
       const typing = e.target instanceof HTMLElement && (e.target.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(e.target.tagName))
       if ((e.ctrlKey || e.metaKey) && (e.key === 'k' || e.key === 'K' || e.code === 'KeyK')) { e.preventDefault(); setOpen(true) }

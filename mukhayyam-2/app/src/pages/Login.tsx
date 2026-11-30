@@ -2,7 +2,7 @@ import { LoginLogo } from '../features/login/LoginLogo'
 import '../styles/login-entry.css'
 import { CircleAlert, ClipboardList, LayoutGrid, ListChecks, LockKeyhole, ScanLine, WifiOff } from 'lucide-react'
 import { useEffect, useRef, useState, type CSSProperties, type FormEvent } from 'react'
-import { Navigate, useLocation, useNavigate } from 'react-router'
+import { Navigate, useLocation } from 'react-router'
 import { lastPhone, useAuth } from '../auth/AuthProvider'
 import { AuthError, authErrorText, type AuthErrorCode } from '../auth/backends'
 import { isDemo } from '../config'
@@ -37,8 +37,6 @@ export function LoginRoute() {
 function Login() {
   useDocumentTitle('تسجيل الدخول')
   const { signIn } = useAuth()
-  const navigate = useNavigate()
-  const location = useLocation()
   const [phone, setPhone] = useState(lastPhone)
   const [pin, setPin] = useState('')
   const [busy, setBusy] = useState(false)
@@ -86,8 +84,6 @@ function Login() {
     setError(null)
     try {
       await signIn(p, code)
-      const from = (location.state as { from?: string } | null)?.from
-      navigate(from && from !== '/login' ? from : '/', { replace: true })
     } catch (e) {
       setError(e instanceof AuthError ? e.code : 'unknown')
       setPin('')

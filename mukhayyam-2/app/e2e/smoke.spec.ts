@@ -11,6 +11,7 @@ async function login(page: Page, phone: string) {
   // The sixth digit signs in by itself.
   await page.locator('#pin').fill(PIN)
   await expect(page).not.toHaveURL(/\/login/, { timeout: 20_000 })
+  await expect(page.locator('main#main')).toBeVisible()
 }
 
 function watchErrors(page: Page) {
