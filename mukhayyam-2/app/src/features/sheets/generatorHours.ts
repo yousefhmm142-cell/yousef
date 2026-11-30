@@ -19,7 +19,7 @@ export function applyGeneratorLoadChanges<T extends GeneratorLoadValues>(row: T,
   const hours = { ...row.hourly_loads }
   const bands = readBandValues(row.band_loads)
   for (const [key, value] of Object.entries(changes)) {
-    if (/^h([7-9]|1[0-9]|2[0-6])$/.test(key)) hours[key.slice(1)] = value
+    if (/^h([6-9]|1[0-9]|2[0-6])$/.test(key)) hours[key.slice(1)] = value
     else if (/^[0-6]$/.test(key) && !generatorHours[Number(key)]!.some(hour => String(hour) in hours)) bands[Number(key)] = value
   }
   generatorHours.forEach((period, index) => {

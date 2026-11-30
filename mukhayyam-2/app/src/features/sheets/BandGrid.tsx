@@ -18,7 +18,6 @@ interface BandGridProps {
   max?: number
   suggested?: ReadonlyArray<{ row: number; value: number } | null>
   labels?: ReadonlyArray<ReadonlyArray<string>>
-  averageCaption?: string
   /** A row under the bands with the mean of each one, shown once all its readings are typed. */
   average?: ReadonlyArray<number | null>
   unit?: string
@@ -26,13 +25,19 @@ interface BandGridProps {
   name: string
 }
 
-export function BandGrid({ bands=BANDS, rows, values, onChange, max, average, unit, name, suggested, labels, averageCaption }: BandGridProps) {
+export function BandGrid({ bands=BANDS, rows, values, onChange, max, average, unit, name, suggested, labels }: BandGridProps) {
   function onKeyDown(e: KeyboardEvent<HTMLDivElement>) {
     const t = e.target as HTMLInputElement
     if (!t.matches?.('input[data-bg-b]')) return
     const b = Number(t.dataset.bgB)
     const r = Number(t.dataset.bgR)
     // On the paper the first hour is on the right, so the next hour is to the left.
+    if (labels && (e.key === 'ArrowLeft' || e.key === 'ArrowRight')) {
+      const fields = Array.from(e.currentTarget.querySelectorAll<HTMLInputElement>('input[data-bg-b]'))
+      const next = fields[fields.indexOf(t) + (e.key === 'ArrowLeft' ? 1 : -1)]
+      if (next) { e.preventDefault(); next.focus() }
+      return
+    }
     const to =
       e.key === 'ArrowLeft' ? [b + 1, r] : e.key === 'ArrowRight' ? [b - 1, r] : e.key === 'ArrowDown' ? [b, r + 1] : e.key === 'ArrowUp' ? [b, r - 1] : null
     if (!to) return
@@ -42,10 +47,35 @@ export function BandGrid({ bands=BANDS, rows, values, onChange, max, average, un
     next.focus()
   }
 
+  if (labels) return (
+    <div className="bg-hourly-cards" onKeyDown={onKeyDown} role="group" aria-label={`الأحمال حسب الساعة: ${name}`}>
+      {bands.map((band, b) => {
+        const hint = suggested?.[b]
+        const mean = average?.[b] ?? null
+        return <div className="bg-hourly-period" key={b}>
+          <div className="bg-period-heading"><b>الفترة</b><bdi className="num" dir="ltr">{band.range}</bdi></div>
+          <div className="bg-hourly-inputs">
+            {labels[b]?.map((hourLabel, r) => (
+              <BandCell key={hourLabel} band={b} row={r} col={r+1} gridRow={1} value={values[b]?.[r] ?? null}
+                max={max} hourLabel={hourLabel} label={`${name}، الساعة ${hourLabel}`} onChange={v=>onChange(b,r,v)} />
+            ))}
+          </div>
+          <div className="bg-period-mean"><span>متوسط الفترة</span><b className="num">{mean === null ? '—' : formatAmount(mean)}</b></div>
+          {hint && values[b]?.[hint.row] == null && <button type="button" className="bg-suggestion"
+            aria-label={`${name}، الساعة ${labels[b]?.[hint.row]}، نفس السابق ${formatAmount(hint.value)} ${unit ?? ''}`}
+            onClick={e=>{
+              const input=e.currentTarget.parentElement?.querySelector<HTMLInputElement>(`input[data-bg-r="${hint.row}"]`)
+              if (input?.value === '') onChange(b,hint.row,hint.value)
+            }}>
+            <span>نفس السابق؟</span><b className="num">{formatAmount(hint.value)} <small>{unit}</small></b>
+          </button>}
+        </div>
+      })}
+    </div>
+  )
+
   return (
-    <div className="bg-wrap" data-extended={bands.length>6 || undefined}><div className="bg" data-hourly={!!labels || undefined} style={{gridTemplateColumns:`repeat(${bands.length},minmax(0,1fr))`}} onKeyDown={onKeyDown} role="group" aria-label={`الأحمال حسب الساعة: ${name}`}>
-      {labels && bands.map((_,b)=><span key={`period-${b}`} className="bg-period" aria-hidden="true"
-        style={{gridColumn:b+1,gridRow:`1 / ${rows+3}`}} />)}
+    <div className="bg-wrap" data-extended={bands.length>6 || undefined}><div className="bg" style={{gridTemplateColumns:`repeat(${bands.length},minmax(0,1fr))`}} onKeyDown={onKeyDown} role="group" aria-label={`الأحمال حسب الساعة: ${name}`}>
       {/* Heads first, then the boxes hour by hour (this is the order Enter and Tab follow). */}
       {bands.map((band, b) => (
         <div key={`h${b}`} className="bg-h" style={{ gridColumn: b + 1, gridRow: 1 }}>
@@ -54,7 +84,7 @@ export function BandGrid({ bands=BANDS, rows, values, onChange, max, average, un
         </div>
       ))}
       {bands.flatMap((band, b) =>
-        Array.from({ length: labels?.[b]?.length ?? rows }, (_, r) => (
+        Array.from({ length: rows }, (_, r) => (
           <BandCell
             key={`${b}-${r}`}
             band={b}
@@ -63,30 +93,18 @@ export function BandGrid({ bands=BANDS, rows, values, onChange, max, average, un
             gridRow={r + 2}
             value={values[b]?.[r] ?? null}
             max={max}
-            hourLabel={labels?.[b]?.[r]}
-            label={`${name}، الساعة ${labels?.[b]?.[r] ?? band.range}${!labels && rows > 1 ? `، القراءة ${r + 1}` : ''}`}
+            label={`${name}، الساعة ${band.range}${rows > 1 ? `، القراءة ${r + 1}` : ''}`}
             onChange={(v) => onChange(b, r, v)}
           />
         )),
       )}
-      {suggested?.map((hint,b)=>hint && values[b]?.[hint.row] == null && (
-        <button key={`suggest-${b}`} type="button" className="bg-suggestion"
-          aria-label={`${name}، الساعة ${labels?.[b]?.[hint.row] ?? bands[b]?.range}، نفس السابق ${formatAmount(hint.value)} ${unit ?? ''}`}
-          style={{ gridColumn:b+1, gridRow:rows+(average ? 3 : 2) }}
-          onClick={e=>{
-            const input=e.currentTarget.parentElement?.querySelector<HTMLInputElement>(`input[data-bg-b="${b}"][data-bg-r="${hint.row}"]`)
-            if (input?.value === '') onChange(b,hint.row,hint.value)
-          }}>
-          <span>نفس السابق؟</span><b className="num">{formatAmount(hint.value)} <small>{unit}</small></b>
-        </button>
-      ))}
       {average &&
         bands.map((band, b) => (
           <div key={`a${b}`} className="bg-avg" style={{ gridColumn: b + 1, gridRow: rows + 2 }} aria-label={`متوسط الساعة ${band.range}`}>
-            {labels && <small>متوسط الفترة</small>}{average[b] === null || average[b] === undefined ? <span className="bg-dash">—</span> : <b className="num">{formatAmount(average[b]!)}</b>}
+            {average[b] === null || average[b] === undefined ? <span className="bg-dash">—</span> : <b className="num">{formatAmount(average[b]!)}</b>}
           </div>
         ))}
-      {average && averageCaption!=='' && <p className="bg-cap" style={{ gridColumn: '1 / -1', gridRow: rows + 3 }}>{averageCaption ?? 'الصف الأخير: المتوسط الحسابي للقراءات الثلاثة'}{unit ? ` (${unit})` : ''}</p>}
+      {average && <p className="bg-cap" style={{ gridColumn: '1 / -1', gridRow: rows + 3 }}>الصف الأخير: المتوسط الحسابي للقراءات الثلاثة{unit ? ` (${unit})` : ''}</p>}
     </div></div>
   )
 }

@@ -83,7 +83,7 @@ export function GeneratorLoadsPanel({date}:{date:string}){
    <header className="gen-head zloads-head"><div><h3 className="fcard-title">{r.name}</h3><small className="muted">{r.brand}{r.capacity_kva?` · ${formatAmount(r.capacity_kva)} kVA`:''}</small></div><Segmented label={`وحدة أحمال ${r.name}`} value={r.load_unit} options={LOAD_UNIT_OPTIONS} onChange={v=>change(r.generator_id,{},v)}/></header>
    {!r.editable && <p className="field-hint">كشف التوزيع لهذا اليوم مرسل أو معتمد؛ تعديل أحماله من المدير.</p>}
    <BandGrid bands={GENERATION_BANDS} name={r.name} rows={3} values={hourValues} labels={generatorHours.map(period=>period.map(hourLabel))}
-    unit={unit} suggested={suggested} average={r.band_loads} averageCaption=""
+    unit={unit} suggested={suggested} average={r.band_loads}
     max={max} onChange={(band,reading,value)=>change(r.generator_id,{[`h${generatorHours[band]![reading]}`]:value})}/>
    {generatorHours.some((period,index)=>!period.some(hour=>String(hour) in hours) && (r.band_loads)[index]!=null) &&
     <p className="field-hint">متوسط الفترة القديم بيضل ظاهر لحد ما تسجّل قراءة بالساعة لهالفترة.</p>}

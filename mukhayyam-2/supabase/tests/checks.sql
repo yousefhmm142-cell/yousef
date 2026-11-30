@@ -1314,4 +1314,10 @@ reset role;
 select test.ok((select count(*)=2 from task_types where is_active and name in ('رفع قدرة','تنزيل قدرة')),'raise and lower capacity are distinct active choices');
 select test.ok((select count(*)=4 and not bool_or(is_active) from task_types where name in ('رفع وتنزيل قدرة','فصل ووصل','إضافة مشترك','تغذية طبلون')),'retired task choices remain available for history only');
 
+select test.login('رامي أبو عجوة');set role authenticated;
+select generator_load_patch('2026-10-18',(select generator_id from generator_hourly_loads_for_day('2026-10-18') where name='مولد الأحمال'),'{"h6":60,"h7":90,"h8":120}',null,gen_random_uuid(),current_employee_id());
+select test.ok(exists(select 1 from generator_hourly_loads_for_day('2026-10-18') where name='مولد الأحمال' and hourly_loads->>'6'='60' and hourly_loads->>'7'='90' and hourly_loads->>'8'='120' and (band_loads->>0)::numeric=90 and (band_loads->>1)::numeric=60),'06:00 starts first period and leaves later readings intact');
+select test.fails($$select generator_load_patch('2026-10-18',(select generator_id from generator_hourly_loads_for_day('2026-10-18') where name='مولد الأحمال'),'{"h5":20}',null,gen_random_uuid(),current_employee_id())$$,'%invalid_load_band%','hours before 06:00 stay outside the day');
+reset role;
+
 \echo 'ALL CHECKS PASSED'

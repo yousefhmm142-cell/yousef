@@ -48,7 +48,7 @@ export const BANDS = [
 ] as const
 
 /** Generators add a seventh reading for midnight to 03:00 the following morning. */
-export const GENERATION_BANDS = [...BANDS, { label: '3', range: '12–3 ص', from: 24 * 60, to: 27 * 60 }] as const
+export const GENERATION_BANDS = [{ ...BANDS[0], range: '6–9 ص', from: 6 * 60 }, ...BANDS.slice(1), { label: '3', range: '12–3 ص', from: 24 * 60, to: 27 * 60 }] as const
 
 /** Distribution: three readings in every band (a zone). */
 export type BandReadings = Loads[]
