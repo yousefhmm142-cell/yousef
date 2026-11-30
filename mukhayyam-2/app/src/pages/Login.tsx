@@ -42,7 +42,6 @@ function Login() {
   const [phone, setPhone] = useState(lastPhone)
   const [pin, setPin] = useState('')
   const [busy, setBusy] = useState(false)
-  const [verified, setVerified] = useState(false)
   const submitting = useRef(false)
   const [error, setError] = useState<AuthErrorCode | null>(null)
   const [phoneTouched, setPhoneTouched] = useState(false)
@@ -86,10 +85,7 @@ function Login() {
     setBusy(true)
     setError(null)
     try {
-      await signIn(p, code, async () => {
-        setVerified(true)
-        await new Promise((resolve) => setTimeout(resolve, matchMedia('(prefers-reduced-motion: reduce)').matches ? 0 : 650))
-      })
+      await signIn(p, code)
       const from = (location.state as { from?: string } | null)?.from
       navigate(from && from !== '/login' ? from : '/', { replace: true })
     } catch (e) {
@@ -129,7 +125,7 @@ function Login() {
       <div className="entry-main">
         <div className="entry-main-bg" aria-hidden="true" />
         <div className="entry-theme"><ThemeToggle /></div>
-      <section className="login-card glass" data-verified={verified || undefined}>
+      <section className="login-card glass">
         {db === 'setup' ? (
           <FirstSetup onDone={() => setDb('ready')} />
         ) : (
@@ -148,8 +144,8 @@ function Login() {
         )}
         <div className="login-card-head">
           <span className="entry-badge" aria-hidden="true"><LockKeyhole size={22} /></span>
-          <h2 aria-live="polite">{verified ? 'أهلاً وسهلاً' : 'تسجيل الدخول'}</h2>
-          <p>{verified ? 'تم التحقق من الرمز' : 'برقم جوالك والرمز السري'}</p>
+          <h2 aria-live="polite">تسجيل الدخول</h2>
+          <p>برقم جوالك والرمز السري</p>
         </div>
 
         <form onSubmit={onSubmit} noValidate className="login-form">
@@ -189,7 +185,7 @@ function Login() {
               id="pin"
               inputRef={pinRef}
               value={pin}
-              status={verified ? 'verified' : busy ? 'checking' : 'idle'}
+              status={busy ? 'checking' : 'idle'}
               length={PIN_LENGTH}
               invalid={error === 'bad_credentials'}
               disabled={busy}

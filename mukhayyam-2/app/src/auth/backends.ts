@@ -1,4 +1,5 @@
 import type { SupabaseClient } from '@supabase/supabase-js'
+import { AUTH_STORAGE_KEY } from '../data/supabase'
 import { config } from '../config'
 import { db, deleteMeta, getMeta, setMeta } from '../data/db'
 import { ensureDemoData } from '../data/demo'
@@ -81,14 +82,18 @@ const toEmployee = (row: EmployeeRow): Employee => ({
 })
 
 async function loadProfile(sb: SupabaseClient, userId: string): Promise<Employee | null> {
-  const { data, error } = await sb
-    .from('employees')
-    // '*' so sign-in keeps working on a database that does not have the newer columns yet.
-    .select('*')
-    .eq('auth_user_id', userId)
-    .maybeSingle<EmployeeRow>()
-  if (error) throw error
-  return data ? toEmployee(data) : null
+  const controller = new AbortController()
+  const timer = window.setTimeout(() => controller.abort(), 5000)
+  try {
+    const { data, error } = await sb
+      .from('employees')
+      // '*' so sign-in keeps working on a database that does not have the newer columns yet.
+      .select('*')
+      .eq('auth_user_id', userId)
+      .abortSignal(controller.signal).maybeSingle<EmployeeRow>()
+    if (error) throw error
+    return data ? toEmployee(data) : null
+  } finally { window.clearTimeout(timer) }
 }
 
 function syncServerClock(sb: SupabaseClient) {
@@ -102,42 +107,46 @@ function syncServerClock(sb: SupabaseClient) {
 }
 
 /** A slow line counts as no line: the app opens from what it already has. */
-function withTimeout<T>(p: Promise<T>, ms: number): Promise<T> {
-  return Promise.race([p, new Promise<T>((_, no) => setTimeout(() => no(new Error('timeout')), ms))])
+async function withTimeout<T>(promise: Promise<T>, ms: number): Promise<T> {
+  let timer: ReturnType<typeof setTimeout> | undefined
+  try { return await Promise.race([promise, new Promise<never>((_, reject) => { timer = setTimeout(() => reject(new Error('timeout')), ms) })]) }
+  finally { clearTimeout(timer) }
 }
 
-/** Is a sign-in saved on this device (even if its short-lived key needs renewing when the internet is back)? */
-async function sessionStored(): Promise<boolean> {
+function storedUserId(): string | null {
   try {
-    return Object.keys(localStorage).some((k) => k.startsWith('sb-') && k.endsWith('-auth-token'))
-  } catch {
-    return false
-  }
+    const session = JSON.parse(localStorage.getItem(AUTH_STORAGE_KEY) ?? 'null')
+    return typeof session?.user?.id === 'string' && typeof session?.refresh_token === 'string' ? session.user.id : null
+  } catch { return null }
 }
+
+type SavedProfile = Employee & { authUserId?: string }
 
 export function supabaseBackend(sb: SupabaseClient): AuthBackend {
   return {
     async restore() {
-      // Opening without internet: straight in with the profile saved at the last sign-in (no waiting on the network).
-      const saved = await getMeta<Employee>(PROFILE)
-      if (!navigator.onLine && saved) return saved
-      const { data } = await withTimeout(sb.auth.getSession(), 4000).catch(() => ({ data: { session: null as null | { user: { id: string } } } }))
-      const user = data.session?.user
-      if (!user) return saved && !navigator.onLine ? saved : saved && (await sessionStored()) ? saved : null
+      const saved = await getMeta<SavedProfile>(PROFILE)
+      const cachedFor = (userId: string | null) =>
+        saved?.isActive && userId && (!saved.authUserId || saved.authUserId === userId) ? saved : null
+      if (!navigator.onLine) return cachedFor(storedUserId())
+      let userId: string | null
       try {
-        const employee = await withTimeout(loadProfile(sb, user.id), 5000)
-        if (!employee?.isActive) {
-          await sb.auth.signOut()
-          await deleteMeta(PROFILE)
-          return null
-        }
-        await setMeta(PROFILE, employee)
-        syncServerClock(sb)
-        return employee
-      } catch {
-        // No internet: open with the profile saved at the last sign-in.
-        return (await getMeta<Employee>(PROFILE)) ?? null
+        const { data, error } = await withTimeout(sb.auth.getSession(), 2200)
+        if (error) throw error
+        userId = data.session?.user.id ?? null
+      } catch { return cachedFor(storedUserId()) }
+      if (!userId) return null
+      let employee: Employee | null
+      try { employee = await loadProfile(sb, userId) }
+      catch { return cachedFor(userId) }
+      if (!employee?.isActive) {
+        await deleteMeta(PROFILE)
+        void sb.auth.signOut({ scope: 'local' }).catch(() => undefined)
+        return null
       }
+      await setMeta(PROFILE, { ...employee, authUserId: userId })
+      syncServerClock(sb)
+      return employee
     },
     async signIn(phone, pin) {
       if (!navigator.onLine) throw new AuthError('offline')
@@ -147,15 +156,18 @@ export function supabaseBackend(sb: SupabaseClient): AuthBackend {
       })
       if (error) {
         if (error.status === 429 || error.message.includes('محاولات كثيرة')) throw new AuthError('rate_limited')
-        if (error.status === 400) throw new AuthError('bad_credentials')
+        if (error.status === 400 && error.code === 'invalid_credentials') throw new AuthError('bad_credentials')
         throw new AuthError(navigator.onLine ? 'unknown' : 'offline')
       }
-      const employee = await loadProfile(sb, data.user.id).catch(() => null)
+      const previous = await getMeta<SavedProfile>(PROFILE)
+      if (previous?.authUserId !== data.user.id) await deleteMeta(PROFILE)
+      const employee = await loadProfile(sb, data.user.id).catch(() => { throw new AuthError(navigator.onLine ? 'unknown' : 'offline') })
       if (!employee?.isActive) {
-        await sb.auth.signOut()
+        await deleteMeta(PROFILE)
+        void sb.auth.signOut({ scope: 'local' }).catch(() => undefined)
         throw new AuthError('inactive')
       }
-      await setMeta(PROFILE, employee)
+      await setMeta(PROFILE, { ...employee, authUserId: data.user.id })
       syncServerClock(sb)
       return employee
     },

@@ -1,21 +1,6 @@
-// Moving to a newer site, without ever pulling the page from under someone who is working.
-//
-// When the app is opened (or the page is refreshed) and a newer build is out, it moves to it at once:
-// nothing is typed yet. While the app is open, a newer build only shows a small bar
-// «في تحديث جديد» with a button; the page changes only when the person presses it (or refreshes).
-//
-// (Earlier behaviour, kept for reference:)
-//
-// The app is kept on the device so it opens fast and without internet. That copy used to be
-// replaced only once every tab was closed. Now, on every open and whenever the app comes back to
-// the screen, it asks the server which build is current (/version.json, never cached). If it is
-// not this one, a full-screen «جاري تحديث الموقع…» appears, the new copy is taken, and the page
-// reloads into it. Nothing is shown when there is no new build. Work typed into forms is already
-// saved on the device, so nothing is lost.
+import { registerSW } from 'virtual:pwa-register'
 
 declare const __BUILD_ID__: string
-
-let busy = false
 
 const stamp = new Intl.DateTimeFormat('ar-EG-u-nu-latn', { day: 'numeric', month: 'long', hour: 'numeric', minute: '2-digit', hour12: true, timeZone: 'Asia/Gaza' })
 
@@ -26,96 +11,124 @@ export const buildLabel = () => {
   return Number.isNaN(d.getTime()) ? 'نسخة التطوير' : stamp.format(d)
 }
 
-/** The button on the account page: look now; reload into the new site if there is one. */
-export async function checkNow(): Promise<'current' | 'updating' | 'offline'> {
-  if (!navigator.onLine) return 'offline'
-  const latest = await latestBuild()
-  if (!latest) return 'offline'
-  if (latest === __BUILD_ID__) return 'current'
-  try {
-    sessionStorage.removeItem('m2-update-tried')
-  } catch {
-    // Go on.
-  }
-  await checkForUpdate(true)
-  return 'updating'
-}
-
-function showCurtain() {
-  if (document.getElementById('m2-updating')) return
-  const el = document.createElement('div')
-  el.id = 'm2-updating'
-  el.setAttribute('role', 'status')
-  el.setAttribute('aria-live', 'polite')
-  el.innerHTML = '<img src="/logo.webp" alt="" class="m2-upd-logo" /><span class="m2-upd-spin" aria-hidden="true"></span><b>جاري تحديث الموقع…</b><small>ثوانٍ وتفتح النسخة الجديدة</small>'
-  document.body.appendChild(el)
-}
+let registration: ServiceWorkerRegistration | undefined
+let applying = false
+let checking: Promise<'current' | 'updating' | 'offline' | 'pending'> | undefined
 
 async function latestBuild(): Promise<string | null> {
+  const controller = new AbortController()
+  const timer = window.setTimeout(() => controller.abort(), 3500)
   try {
-    const res = await fetch(`/version.json?t=${Date.now()}`, { cache: 'no-store' })
+    const res = await fetch('/version.json', { cache: 'no-store', signal: controller.signal })
     if (!res.ok) return null
     const body = (await res.json()) as { id?: string }
-    return body.id ?? null
-  } catch {
-    return null
-  }
+    return typeof body.id === 'string' ? body.id : null
+  } catch { return null }
+  finally { window.clearTimeout(timer) }
 }
 
-async function dropOldCopy() {
-  // The worker that served the old copy, and the copy itself; the page then loads fresh from the server.
-  try {
-    const regs = (await navigator.serviceWorker?.getRegistrations()) ?? []
-    await Promise.all(regs.map((r) => r.unregister()))
-  } catch {
-    // Reload anyway.
-  }
-  try {
-    const names = await caches.keys()
-    await Promise.all(names.filter((n) => !n.includes('excel')).map((n) => caches.delete(n)))
-  } catch {
-    // Reload anyway.
-  }
+function waitForInstalledWorker(reg: ServiceWorkerRegistration): Promise<ServiceWorker | null> {
+  if (reg.waiting) return Promise.resolve(reg.waiting)
+  // A weak connection can leave the install pending. The previous worker stays active.
+  return new Promise(resolve => {
+    let installing: ServiceWorker | null = null
+    function finish(worker: ServiceWorker | null) {
+      window.clearTimeout(timer)
+      reg.removeEventListener('updatefound', observe)
+      installing?.removeEventListener('statechange', check)
+      resolve(worker)
+    }
+    function check() {
+      if (reg.waiting) finish(reg.waiting)
+      else if (installing?.state === 'redundant') finish(null)
+    }
+    function observe() {
+      installing?.removeEventListener('statechange', check)
+      installing = reg.installing
+      installing?.addEventListener('statechange', check)
+      check()
+    }
+    const timer = window.setTimeout(() => finish(null), 6000)
+    reg.addEventListener('updatefound', observe)
+    observe()
+    void reg.update().then(check).catch(() => finish(null))
+  })
 }
 
-/** The small bar that offers the new site; it never reloads by itself. */
+async function applyUpdate(): Promise<'updating' | 'pending'> {
+  if (!registration) return 'pending'
+  const worker = await waitForInstalledWorker(registration)
+  if (!worker) return 'pending'
+  const previous = navigator.serviceWorker.controller
+  if (worker.state !== 'installed') return 'pending'
+  return new Promise(resolve => {
+    function finish(result: 'updating' | 'pending') {
+      window.clearTimeout(timer)
+      navigator.serviceWorker.removeEventListener('controllerchange', change)
+      applying = false
+      resolve(result)
+    }
+    function change() {
+      const next = navigator.serviceWorker.controller
+      if (next && next !== previous) {
+        finish('updating')
+        window.location.reload()
+      }
+    }
+    const timer = window.setTimeout(() => finish('pending'), 5000)
+    applying = true
+    navigator.serviceWorker.addEventListener('controllerchange', change)
+    try { worker.postMessage({ type: 'SKIP_WAITING' }) } catch { finish('pending') }
+  })
+}
+
 function offerUpdate() {
-  if (document.getElementById('m2-update-bar')) return
+  if (applying || document.getElementById('m2-update-bar')) return
   const bar = document.createElement('div')
   bar.id = 'm2-update-bar'
   bar.setAttribute('role', 'status')
   bar.innerHTML = '<span>في تحديث جديد للنظام · حدّث لما تخلص شغلك</span><button type="button">تحديث الآن</button><button type="button" class="m2-ub-x" aria-label="لاحقاً">✕</button>'
-  bar.querySelector('button')!.addEventListener('click', () => {
-    try { sessionStorage.removeItem('m2-update-tried') } catch { /* go on */ }
-    void checkForUpdate(true)
+  const button = bar.querySelector('button')!
+  button.addEventListener('click', async () => {
+    button.disabled = true
+    const result = await checkNow()
+    if (result === 'current') bar.remove()
+    if (result === 'offline' || result === 'pending') {
+      bar.querySelector('span')!.textContent = 'التحديث لسه مش جاهز. جرّب لما يتحسن الاتصال.'
+      button.disabled = false
+    }
   })
   bar.querySelector('.m2-ub-x')!.addEventListener('click', () => bar.remove())
   document.body.appendChild(bar)
 }
 
-/** Checks for a newer site. `now`: move to it at once (on opening, or when asked); otherwise only offer it. */
-export async function checkForUpdate(now = false) {
-  if (busy || import.meta.env.DEV || !navigator.onLine) return
-  const latest = await latestBuild()
-  if (!latest || latest === __BUILD_ID__) return
-  if (!now) return offerUpdate()
-  // Never loop: one try per new build in this tab.
-  try {
-    if (sessionStorage.getItem('m2-update-tried') === latest) return
-    sessionStorage.setItem('m2-update-tried', latest)
-  } catch {
-    // Go on.
-  }
-  busy = true
-  showCurtain()
-  await dropOldCopy()
-  window.location.reload()
+export function checkNow(): Promise<'current' | 'updating' | 'offline' | 'pending'> {
+  if (checking) return checking
+  checking = (async () => {
+    if (!navigator.onLine) return 'offline' as const
+    const latest = await latestBuild()
+    if (!latest) return 'offline' as const
+    if (latest === __BUILD_ID__) return 'current' as const
+    return applyUpdate()
+  })().finally(() => { checking = undefined })
+  return checking
 }
 
 export function startUpdateChecks() {
-  // Just opened (or refreshed): nothing typed yet, so the new site is taken straight away.
-  void checkForUpdate(true)
-  document.addEventListener('visibilitychange', () => document.visibilityState === 'visible' && void checkForUpdate())
-  window.addEventListener('online', () => void checkForUpdate())
-  window.setInterval(() => document.visibilityState === 'visible' && void checkForUpdate(), 60_000)
+  registerSW({
+    immediate: true,
+    onRegisteredSW(_url, reg) { registration = reg },
+    onNeedRefresh() { offerUpdate() },
+    // Only the tab whose user asked to update reloads, after its new worker takes control.
+    onNeedReload() {},
+  })
+  const check = async () => {
+    if (import.meta.env.DEV || document.hidden || !navigator.onLine || applying) return
+    const latest = await latestBuild()
+    if (latest && latest !== __BUILD_ID__) offerUpdate()
+  }
+  void check()
+  document.addEventListener('visibilitychange', () => void check())
+  window.addEventListener('online', () => void check())
+  window.setInterval(() => void check(), 60_000)
 }

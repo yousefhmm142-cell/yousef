@@ -2,8 +2,7 @@ import { defineConfig } from 'vite'
 import react from '@vitejs/plugin-react'
 import { VitePWA } from 'vite-plugin-pwa'
 
-// Each build has its own id. The page asks the server for /version.json (never cached) on every
-// open; a different id means a newer site is out, and the page moves to it at once.
+// Each build has its own id. A different id offers an update after launch.
 const BUILD_ID = new Date().toISOString()
 
 export default defineConfig({
@@ -19,7 +18,7 @@ export default defineConfig({
       },
     },
     VitePWA({
-      // The page is never reloaded by the worker: updates come from app/update.ts, on opening or when asked.
+      // Only user-requested updates activate the waiting worker.
       registerType: 'prompt',
       injectRegister: false,
       includeAssets: ['favicon.png', 'apple-touch-icon.png', 'logo.webp'],
@@ -54,7 +53,7 @@ export default defineConfig({
         ],
         // An open page keeps its own copy (and its lazily loaded screens) until it is refreshed.
         skipWaiting: false,
-        clientsClaim: false,
+        clientsClaim: true,
         navigateFallback: '/index.html',
         // The Android app file and the app-link proof are real files, never the app page.
         navigateFallbackDenylist: [/\.apk$/, /^\/\.well-known\//, /^\/version\.json$/],

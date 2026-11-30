@@ -99,7 +99,7 @@ export function Account() {
               type="button"
               className="link-btn"
               onClick={() =>
-                void checkNow().then((r) => toast(r === 'current' ? 'أنت على آخر نسخة' : r === 'updating' ? 'جاري تحديث الموقع…' : 'لا يوجد اتصال بالإنترنت', r === 'offline' ? 'danger' : undefined))
+                void checkNow().then((r) => toast(r === 'current' ? 'أنت على آخر نسخة' : r === 'updating' ? 'جاري تحديث الموقع…' : r === 'pending' ? 'التحديث لسه مش جاهز. جرّب بعد شوي.' : 'تعذّر الاتصال بالموقع', r === 'offline' ? 'danger' : undefined))
               }
             >
               تحقق من تحديث

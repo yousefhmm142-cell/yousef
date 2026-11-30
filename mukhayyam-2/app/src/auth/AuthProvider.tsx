@@ -15,7 +15,7 @@ export type AuthState =
 
 interface AuthContextValue {
   state: AuthState
-  signIn(phone: string, pin: string, onVerified?: () => Promise<void>): Promise<void>
+  signIn(phone: string, pin: string): Promise<void>
   signOut(): Promise<void>
 }
 
@@ -61,7 +61,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }, [signedIn])
 
   const signIn = useCallback(
-    async (phone: string, pin: string, onVerified?: () => Promise<void>) => {
+    async (phone: string, pin: string) => {
       const employee = await backend.signIn(phone, pin)
       setIssueOwner(employee.id)
       try {
@@ -69,9 +69,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       } catch {
         // Only a convenience.
       }
-      // First screen opens complete: lists and sheets are loaded while the button still spins.
-      await prepareDevice(employee).catch(() => undefined)
-      if (!document.hidden) await onVerified?.()
+      // Keep local account isolation, then open the app while network data syncs.
+      await prepareDevice(employee)
       setState({ status: 'signed_in', employee })
     },
     [backend],

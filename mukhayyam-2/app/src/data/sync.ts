@@ -468,7 +468,7 @@ async function round(): Promise<void> {
 
 /** Runs a round now (or right after the one in progress) and resolves when it is done. */
 export function syncNow(): Promise<void> {
-  if (isDemo || !me) return Promise.resolve()
+  if (isDemo || !me || !navigator.onLine) return Promise.resolve()
   if (running) {
     again = true
     return running
@@ -607,11 +607,9 @@ const parkedKey = (employeeId: string) => `parked:${employeeId}`
 /**
  * Before the first screen after signing in. If someone else used this device before, their sheets
  * are cleared from the screens, but anything of theirs not on the server yet is put aside for them
- * (never deleted) and goes back in when they sign in here again. Then the lists and sheets are
- * loaded once, so the first screen is already complete. Gives up waiting after a few seconds on a
- * slow connection.
+ * (never deleted) and goes back in when they sign in here again. Background sync starts separately.
  */
-export async function prepareDevice(employee: Employee, waitMs = 10_000): Promise<void> {
+export async function prepareDevice(employee: Employee): Promise<void> {
   if (isDemo) return
   const previous = await getMeta<string>('device-user')
   if (previous !== employee.id) {
@@ -646,8 +644,6 @@ export async function prepareDevice(employee: Employee, waitMs = 10_000): Promis
       await setMeta('device-user', employee.id)
     })
   }
-  me = employee
-  await Promise.race([syncNow(), new Promise((r) => setTimeout(r, waitMs))])
 }
 
 /** Before signing out: one last try to send what is waiting (a few seconds at most). */
