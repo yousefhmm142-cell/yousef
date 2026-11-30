@@ -6220,6 +6220,21 @@ revoke all on function public.generator_hourly_loads_for_day(date) from public,a
 grant execute on function public.generator_hourly_loads_for_day(date) to authenticated;
 notify pgrst,'reload schema';
 
+-- ===================== 20261030000056_task_type_choices.sql =====================
+
+-- Retire old choices without changing the task history that references them.
+update public.task_types set is_active=false
+ where is_active and name in ('رفع وتنزيل قدرة','فصل ووصل','إضافة مشترك','تغذية طبلون');
+
+-- Fresh installations seed the same catalog after migrations.
+insert into public.task_types(name,sort_order)
+select choice.name, old.sort_order
+from public.task_types old cross join (values ('رفع قدرة'),('تنزيل قدرة')) choice(name)
+where old.name='رفع وتنزيل قدرة'
+on conflict(name) do update set is_active=true where not task_types.is_active;
+
+notify pgrst,'reload schema';
+
 -- ===================== seed.sql =====================
 
 -- Mukhayyam 2: starting data taken from the paper forms.
@@ -6243,23 +6258,26 @@ insert into public.zones (name, sort_order) values
   ('شوافع القديم', 5),
   ('شوافع الجديد', 6);
 
-insert into public.task_types (name, sort_order) values
-  ('شد وتوصيل كوابل', 1),
-  ('تفتيش', 2),
-  ('تركيب اشتراك', 3),
-  ('تبديل ساعة', 4),
-  ('رفع وتنزيل قدرة', 5),
-  ('فحص ساعة', 6),
-  ('تعديل أحمال', 7),
-  ('نقل اشتراك', 8),
-  ('فصل ووصل', 9),
-  ('صيانات عامة', 10),
-  ('إضافة مشترك', 11),
-  ('إعادة شبك', 12),
-  ('فك ساعة فحص', 13),
-  ('تركيب ساعة فحص', 14),
-  ('فصل خط', 15),
-  ('تغذية طبلون', 16);
+insert into public.task_types (name, sort_order, is_active) values
+  ('شد وتوصيل كوابل', 1, true),
+  ('تفتيش', 2, true),
+  ('تركيب اشتراك', 3, true),
+  ('تبديل ساعة', 4, true),
+  ('رفع وتنزيل قدرة', 5, false),
+  ('فحص ساعة', 6, true),
+  ('تعديل أحمال', 7, true),
+  ('نقل اشتراك', 8, true),
+  ('فصل ووصل', 9, false),
+  ('صيانات عامة', 10, true),
+  ('إضافة مشترك', 11, false),
+  ('إعادة شبك', 12, true),
+  ('فك ساعة فحص', 13, true),
+  ('تركيب ساعة فحص', 14, true),
+  ('فصل خط', 15, true),
+  ('تغذية طبلون', 16, false),
+  ('رفع قدرة', 5, true),
+  ('تنزيل قدرة', 5, true)
+on conflict(name) do nothing;
 
 insert into public.attendance_points (name) values ('المكتب');
 

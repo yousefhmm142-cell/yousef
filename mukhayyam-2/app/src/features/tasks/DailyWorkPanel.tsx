@@ -1,3 +1,4 @@
+import {dailyWorkLabel,dailyWorkRows} from './dailyWorkRows'
 import {createPortal} from 'react-dom'
 import {CalendarDays,ChevronRight,ChevronLeft,Printer,RotateCcw} from 'lucide-react'
 import {TaskPrintSheet} from './TaskPrintSheet'
@@ -10,7 +11,7 @@ import {Button} from '../../ui/primitives'
 import {dailyWork,useSealWorkState} from './sealWork'
 import {useDayTasks} from './useDayTasks'
 import {useTasks,useTaskTypes} from './repo'
-import {isAssignedTo,isSharedTask,type Task} from './model'
+import {isSharedTask,type Task} from './model'
 import {toISODate} from '../../lib/dates'
 import {ScrollTable} from '../../ui/ScrollTable'
 export function DailyWorkPanel({initialDay=todayISO(),printPortal=false}:{initialDay?:ISODate;printPortal?:boolean}) {
@@ -20,16 +21,17 @@ export function DailyWorkPanel({initialDay=todayISO(),printPortal=false}:{initia
  const cached=useTasks(),types=useTaskTypes(),people=useLiveQuery(()=>db.employees.toArray(),[])
  const rows=useDayTasks(day,cached),names=useMemo(()=>people?new Map(people.map(p=>[p.id,p.fullName])):undefined,[people]),sealState=useSealWorkState(day,day,names),lines=sealState.lines
  const result=useMemo(()=>dailyWork(rows.rows.filter(t=>t.status==='done' && !!t.completedAt && toISODate(new Date(t.completedAt))===day),lines.filter(l=>l.date===day),types??[]),[rows.rows,lines,day,types])
- const techs=(people??[]).filter(p=>p.role==='technician' && (p.isActive || result.tasks.some(t=>isAssignedTo(t,p.id)))).sort((a,b)=>a.fullName.localeCompare(b.fullName,'ar'))
- const total=techs.reduce((sum,p)=>sum+result.tasks.filter(t=>isAssignedTo(t,p.id)).length,0)
- const contributors=techs.filter(p=>result.tasks.some(t=>isAssignedTo(t,p.id))).length
+ const techRows=useMemo(()=>dailyWorkRows(result.tasks,people??[],result.types),[result,people])
+ const total=techRows.reduce((sum,row)=>sum+row.tasks.length,0)
+ const contributors=techRows.filter(row=>row.tasks.length).length
  const ready=rows.ready && !rows.busy && !rows.error && !sealState.busy && !sealState.error && !!names
  const taskSealNumbers=new Set(result.tasks.filter(t=>t.number>0).flatMap(t=>t.usedSeals??[]))
  const review=lines.filter(l=>l.date===day && !l.taskId)
   .map(l=>({...l,seals:l.seals.filter(n=>!taskSealNumbers.has(n))})).filter(l=>l.seals.length)
  const sealsFor=(t:Task)=>[...new Set([...(t.usedSeals??[]),...lines.filter(l=>l.taskId && l.taskId===t.id.replace(/:work:\d+$/,'')).flatMap(l=>l.seals)])]
  const hasShared=result.tasks.some(isSharedTask)
- const columns=result.types.filter(ty=>result.tasks.some(t=>t.typeId===ty.id))
+ const [showAll,setShowAll]=useState(false)
+ const visibleRows=showAll ? techRows : techRows.filter(row=>row.tasks.length)
  return <div className="daily-work-panel">
   <div className="daily-tools">
    <nav className="daily-daynav" aria-label="التنقّل بين أيام الإنجاز">
@@ -53,8 +55,22 @@ export function DailyWorkPanel({initialDay=todayISO(),printPortal=false}:{initia
   {ready && reviewOpen && !!review.length && <section className="daily-review-list" aria-label="أعمال الأختام للمراجعة">
    {review.map(l=><article key={l.seals.join('-')}><b>{l.tech} · {l.work || 'عمل غير محدد'}</b><span>{l.subscriber || 'بدون اسم مشترك'}{l.board && ` · طبلون ${l.board}`}</span><small>أختام مستخدمة بدون مهمة مرتبطة · {l.seals.join('، ')}</small></article>)}
   </section>}
-  {rows.busy || sealState.busy ? <p role="status">جاري تحميل كشف اليوم…</p> : <ScrollTable label="كشف إنجاز الفنيين"><table className="report-table"><thead><tr><th>الفني</th>{columns.map(c=><th key={c.id}>{c.name}</th>)}<th>مجموع الأعمال</th></tr></thead><tbody>{techs.map(p=><tr key={p.id}><th>{p.fullName}</th>{columns.map(c=>{const own=result.tasks.filter(t=>isAssignedTo(t,p.id)&&t.typeId===c.id);return <td key={c.id}>{own.length?<button type="button" className="link-btn num" onClick={()=>setDetail({name:p.fullName,tasks:own})}>{own.length}</button>:'—'}</td>})}<td><Button variant="ghost" onClick={()=>setDetail({name:p.fullName,tasks:result.tasks.filter(t=>isAssignedTo(t,p.id))})}>{result.tasks.filter(t=>isAssignedTo(t,p.id)).length}</Button></td></tr>)}</tbody><tfoot><tr><th>المجموع الكلي</th>{columns.map(c=><td key={c.id} className="num">{techs.reduce((sum,p)=>sum+result.tasks.filter(t=>isAssignedTo(t,p.id)&&t.typeId===c.id).length,0)}</td>)}<td className="num">{total}</td></tr></tfoot></table></ScrollTable>}
-  {detail && <Dialog open onClose={()=>setDetail(null)} title={`إنجاز ${detail.name}`}><div className="rows">{!detail.tasks.length && <p>ما في شغل منجز بهاليوم.</p>}{detail.tasks.map(t=>{const seals=sealsFor(t);return <article className="card" key={t.id}><b>{result.types.find(ty=>ty.id===t.typeId)?.name}{t.number>0?` · مهمة #${t.number}`:' · تسجيل المحاسبة'}</b><p>{t.subscriberName || 'بدون اسم مشترك'}</p><p>{seals.length?`${t.number>0?'الأختام المرتبطة (ضمن نفس العمل)':'الأختام المسجّلة'}: ${seals.join('، ')}`:'بدون ختم'}</p><p>{t.details}</p>{t.completionNotes && <p>{t.completionNotes}</p>}</article>})}</div></Dialog>}
+  {rows.busy || sealState.busy ? <p role="status">جاري تحميل كشف اليوم…</p> : <>
+   {techRows.length>contributors && <div className="daily-table-tools">
+    <Button variant="ghost" aria-pressed={showAll} onClick={()=>setShowAll(v=>!v)}>{showAll?'اعرض الفنيين اللي أنجزوا فقط':'اعرض كل الفنيين'}</Button>
+   </div>}
+   {visibleRows.length ? <ScrollTable label="كشف إنجاز الفنيين"><table className="daily-clean-table">
+    <thead><tr><th scope="col">الفني</th><th scope="col">شو أنجز؟</th><th scope="col">المجموع</th></tr></thead>
+    <tbody>{visibleRows.map(({employee,groups,tasks})=><tr key={employee.id}>
+     <th scope="row">{employee.fullName}</th>
+     <td>{groups.length ? <div className="daily-job-list">{groups.map(group=><button type="button" className="daily-job"
+      key={group.label} onClick={()=>setDetail({name:employee.fullName,tasks:group.tasks})}><span>{group.label}</span><b className="num">{group.tasks.length}</b></button>)}</div> : <span className="muted">ما في عمل مسجّل</span>}</td>
+     <td>{tasks.length ? <button type="button" className="daily-row-total num" aria-label={`تفاصيل أعمال ${employee.fullName}، ${tasks.length}`} onClick={()=>setDetail({name:employee.fullName,tasks})}>{tasks.length}</button> : '—'}</td>
+    </tr>)}</tbody>
+    <tfoot><tr><th scope="row" colSpan={2}>مجموع أعمال الفنيين</th><td className="num">{total}</td></tr></tfoot>
+   </table></ScrollTable> : <p className="daily-table-empty muted">ما في شغل منجز مسجّل لهاليوم.</p>}
+  </>}
+  {detail && <Dialog open onClose={()=>setDetail(null)} title={`إنجاز ${detail.name}`}><div className="rows">{!detail.tasks.length && <p>ما في شغل منجز بهاليوم.</p>}{detail.tasks.map(t=>{const seals=sealsFor(t);return <article className="card" key={t.id}><b>{dailyWorkLabel(t,result.types.find(ty=>ty.id===t.typeId)?.name ?? '')}{t.number>0?` · مهمة #${t.number}`:' · تسجيل المحاسبة'}</b><p>{t.subscriberName || 'بدون اسم مشترك'}</p><p>{seals.length?`${t.number>0?'الأختام المرتبطة (ضمن نفس العمل)':'الأختام المسجّلة'}: ${seals.join('، ')}`:'بدون ختم'}</p><p>{t.details}</p>{t.completionNotes && <p>{t.completionNotes}</p>}</article>})}</div></Dialog>}
   {printPortal ? createPortal(<TaskPrintSheet day={day} tasks={result.tasks} employees={people??[]} types={result.types} />,document.body) : <TaskPrintSheet day={day} tasks={result.tasks} employees={people??[]} types={result.types} />}
  </div>
 }

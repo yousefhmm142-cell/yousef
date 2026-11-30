@@ -62,7 +62,7 @@ from (values ('مسؤول النظام', 'admin', '0590000001', true),
              ('موظف إداري', 'staff', '0590000007', true)) v (n, r, p, t);
 
 select test.ok((select count(*) from public.employees where auth_user_id is not null) = 7, 'seven test logins exist');
-select test.ok((select count(*) from public.zones) = 6 and (select count(*) from public.task_types) = 19, 'seed: 6 zones and 19 task types including the three new jobs');
+select test.ok((select count(*) from public.zones) = 6 and (select count(*)=21 and count(*) filter(where is_active)=17 from public.task_types), 'seed: 6 zones and 21 task types, including four retired historical choices');
 
 -- ---------- Generation report ----------
 select test.login('مشغّل الموقع'); set role authenticated;
@@ -1310,5 +1310,8 @@ select test.fails($$select generator_load_patch('2026-10-18',(select generator_i
 reset role;set role anon;
 select test.fails($$select * from generator_hourly_loads_for_day('2026-10-18')$$,'%permission denied%','hourly readings require an authenticated caller');
 reset role;
+
+select test.ok((select count(*)=2 from task_types where is_active and name in ('رفع قدرة','تنزيل قدرة')),'raise and lower capacity are distinct active choices');
+select test.ok((select count(*)=4 and not bool_or(is_active) from task_types where name in ('رفع وتنزيل قدرة','فصل ووصل','إضافة مشترك','تغذية طبلون')),'retired task choices remain available for history only');
 
 \echo 'ALL CHECKS PASSED'

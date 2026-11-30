@@ -5,10 +5,15 @@ import type { Task, TaskType } from './model'
 // Demo mode only: the task types from the paper form and a few tasks of today.
 
 const names = ['شد وتوصيل كوابل', 'تفتيش', 'تركيب اشتراك', 'تبديل ساعة', 'رفع وتنزيل قدرة', 'فحص ساعة', 'تعديل أحمال', 'نقل اشتراك', 'فصل ووصل', 'صيانات عامة']
-const types: TaskType[] = names.map((name, i) => ({ id: i + 1, name, isActive: true, sortOrder: i + 1 }))
+const retired = new Set(['رفع وتنزيل قدرة', 'فصل ووصل'])
+const types: TaskType[] = [
+  ...names.map((name, i) => ({ id: i + 1, name, isActive: !retired.has(name), sortOrder: i + 1 })),
+  { id: 11, name: 'رفع قدرة', isActive: true, sortOrder: 5 },
+  { id: 12, name: 'تنزيل قدرة', isActive: true, sortOrder: 5 },
+]
 
 export async function ensureDemoTasks(technicianIds: string[], managerId: string): Promise<void> {
-  if ((await db.taskTypes.count()) === 0) await db.taskTypes.bulkPut(types)
+  await db.taskTypes.bulkPut(types)
   if ((await db.tasks.count()) > 0) return
   const now = serverNow().getTime()
   const at = (minAgo: number) => new Date(now - minAgo * 60_000).toISOString()
