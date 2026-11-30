@@ -10,6 +10,8 @@ const types: TaskType[] = [
   ...names.map((name, i) => ({ id: i + 1, name, isActive: !retired.has(name), sortOrder: i + 1 })),
   { id: 11, name: 'رفع قدرة', isActive: true, sortOrder: 5 },
   { id: 12, name: 'تنزيل قدرة', isActive: true, sortOrder: 5 },
+  { id: 13, name: 'القراءات', isActive: true, sortOrder: 220 },
+  { id: 14, name: 'متابعة تحصيل', isActive: true, sortOrder: 221 },
 ]
 
 export async function ensureDemoTasks(technicianIds: string[], managerId: string): Promise<void> {

@@ -6296,6 +6296,13 @@ begin
 end $$;
 notify pgrst,'reload schema';
 
+-- ===================== 20261030000058_area_task_types.sql =====================
+
+-- Area-based field work uses the same task records and delivery workflow.
+insert into public.task_types(name,sort_order)
+values ('القراءات',220),('متابعة تحصيل',221)
+on conflict(name) do nothing;
+
 -- ===================== seed.sql =====================
 
 -- Mukhayyam 2: starting data taken from the paper forms.

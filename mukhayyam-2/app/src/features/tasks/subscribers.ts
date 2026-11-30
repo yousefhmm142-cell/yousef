@@ -103,20 +103,21 @@ export function useSubscribers(): Subscriber[] {
 // ---------- Reading the office's file (Excel, CSV, or Excel saved as a web page) ----------
 const HEAD = {
   n: ['اسم المشترك', 'الاسم', 'اسم', 'المشترك', 'الزبون', 'name'],
-  a: ['منطقة 2', 'المنطقة 2', 'المنطقة', 'منطقة', 'area'],
+  a: ['المنطقة', 'منطقة', 'area'],
   b: ['الطبلون', 'طبلون', 'رقم الطبلون', 'لوحة', 'board'],
   p: ['رقم الجوال', 'الجوال', 'جوال', 'موبايل', 'الهاتف', 'هاتف', 'phone', 'mobile'],
 } as const
 
 function columnsOf(header: string[]): Record<keyof typeof HEAD, number> {
-  const h = header.map((x) => fold(String(x ?? '')).toLowerCase())
+  const h = header.map((x) => fold(String(x ?? '')).toLowerCase().replace(/[٢۲]/g, '2'))
   const pick = (keys: readonly string[]) => {
     for (const k of keys) { const i = h.findIndex((x) => x === fold(k).toLowerCase()); if (i >= 0) return i }
     for (const k of keys) { const i = h.findIndex((x) => x.includes(fold(k).toLowerCase())); if (i >= 0) return i }
     return -1
   }
   // «منطقة 2» first: the file may also hold another area column.
-  return { n: pick(HEAD.n), a: pick(HEAD.a), b: pick(HEAD.b), p: pick(HEAD.p) }
+  const area2 = pick(['منطقة 2', 'المنطقة 2'])
+  return { n: pick(HEAD.n), a: area2 >= 0 ? area2 : pick(HEAD.a), b: pick(HEAD.b), p: pick(HEAD.p) }
 }
 
 function fromTable(rows: string[][]): Subscriber[] {

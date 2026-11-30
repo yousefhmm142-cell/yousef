@@ -62,7 +62,7 @@ from (values ('مسؤول النظام', 'admin', '0590000001', true),
              ('موظف إداري', 'staff', '0590000007', true)) v (n, r, p, t);
 
 select test.ok((select count(*) from public.employees where auth_user_id is not null) = 7, 'seven test logins exist');
-select test.ok((select count(*) from public.zones) = 6 and (select count(*)=21 and count(*) filter(where is_active)=17 from public.task_types), 'seed: 6 zones and 21 task types, including four retired historical choices');
+select test.ok((select count(*) from public.zones) = 6 and (select count(*)=23 and count(*) filter(where is_active)=19 from public.task_types), 'seed: 6 zones and 23 task types, including four retired historical choices');
 
 -- ---------- Generation report ----------
 select test.login('مشغّل الموقع'); set role authenticated;
@@ -1319,5 +1319,7 @@ select generator_load_patch('2026-10-18',(select generator_id from generator_hou
 select test.ok(exists(select 1 from generator_hourly_loads_for_day('2026-10-18') where name='مولد الأحمال' and hourly_loads->>'6'='60' and hourly_loads->>'7'='90' and hourly_loads->>'8'='120' and (band_loads->>0)::numeric=90 and (band_loads->>1)::numeric=60),'06:00 starts first period and leaves later readings intact');
 select test.fails($$select generator_load_patch('2026-10-18',(select generator_id from generator_hourly_loads_for_day('2026-10-18') where name='مولد الأحمال'),'{"h5":20}',null,gen_random_uuid(),current_employee_id())$$,'%invalid_load_band%','hours before 06:00 stay outside the day');
 reset role;
+
+select test.ok((select count(*)=2 from task_types where is_active and name in ('القراءات','متابعة تحصيل')),'both area task choices are seeded');
 
 \echo 'ALL CHECKS PASSED'

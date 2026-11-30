@@ -1,10 +1,11 @@
+import { AreaTaskFields, isAreaTask, toggleTaskType } from './AreaTaskFields'
 import { TechnicianPicker } from './TechnicianPicker'
 import { sendSharedOrder,SharedSmsError } from './sharedSms'
 import { useLiveQuery } from 'dexie-react-hooks'
 import { Copy,MessageCircle,MessageSquareText,Plus,XCircle } from 'lucide-react'
 import { SubscriberField } from './SubscriberField'
 import { FootHint,SummaryAside,saveOnCtrlEnter } from '../../ui/SummaryAside'
-import { useEffect,useMemo,useRef,useState } from 'react'
+import { useEffect,useMemo,useRef,useState,type ReactNode } from 'react'
 import { useEmployee } from '../../auth/AuthProvider'
 import { db } from '../../data/db'
 import { formatTime } from '../../lib/format'
@@ -203,20 +204,23 @@ export function NewTaskDialog({ technicians, onClose, typeName, zoneName }: {
   const me = useEmployee()
   const toast = useToast()
   const types = useTaskTypes()
-  const [typeId, setTypeId] = useState<number | null>(null)
-  // More than one job for one task: the first chosen is the task's type, the others are written with it.
-  const [extraTypes, setExtraTypes] = useState<number[]>([])
+  const [taskTypes, setTaskTypes] = useState<number[]>([])
+  const [typeId = null, ...extraTypes] = taskTypes
+  const [areas, setAreas] = useState<string[]>([])
+  const areaTask = isAreaTask(types?.find(type => type.id === typeId)?.name ?? '')
+  const areaLocation = areas.join('، ')
   const toggleType = (id: number) => {
-    if (typeId === id) { setTypeId(extraTypes[0] ?? null); setExtraTypes(extraTypes.slice(1)) }
-    else if (extraTypes.includes(id)) setExtraTypes(extraTypes.filter((x) => x !== id))
-    else if (typeId === null) setTypeId(id)
-    else setExtraTypes([...extraTypes, id])
+    setTaskTypes(selected => toggleTaskType(selected, id, types ?? []))
+    setError(null)
   }
   const [assigneeIds,setAssigneeIds]=useState<string[]>([])
   const request=useRef<string|null>(null)
   const saved=useRef<Task|null>(null)
   const [locked,setLocked]=useState(false)
-  const [details, setDetails] = useState('')
+  const [subscriberDetails, setSubscriberDetails] = useState('')
+  const [areaDetails, setAreaDetails] = useState('')
+  const details = areaTask ? areaDetails : subscriberDetails
+  const setDetails = areaTask ? setAreaDetails : setSubscriberDetails
   const [subscriberName, setSubscriberName] = useState('')
   const [subscriberPhone, setSubscriberPhone] = useState('')
   const [place, setPlace] = useState('')
@@ -242,15 +246,17 @@ export function NewTaskDialog({ technicians, onClose, typeName, zoneName }: {
 
   async function save(channel: Channel) {
     if (!typeId) return setError('اختر نوع المهمة.')
+    if (busy) return
+    if (areaTask && !areas.length) return setError('اختار منطقة واحدة على الأقل.')
     if (!tech) return setError('اختر الفني.')
     const missing=selected.find(t=>!t.phone)
     if (missing) return setError(`لا يوجد رقم جوال لـ ${missing.fullName}. أضفه من الإعدادات.`)
-    if (subscriberPhone && !isValidPhone(subscriberPhone)) return setError('رقم المشترك 10 خانات ويبدأ بـ 059 أو 056.')
+    if (!areaTask && subscriberPhone && !isValidPhone(subscriberPhone)) return setError('رقم المشترك 10 خانات ويبدأ بـ 059 أو 056.')
     setBusy(channel)
     setError(null)
     try {
       const task = saved.current ?? await createTask(
-        { typeId, assigneeId: tech.id, assigneeIds, details: [extraTypes.map((x) => activeTypes.find((t) => t.id === x)?.name ?? '').filter(Boolean).join(' + '), details.trim()].filter(Boolean).join(' · '), subscriberName, subscriberPhone: subscriberPhone || null, zoneId: null, location: [place, location.trim()].filter(Boolean).join(' · '), priority, expectedMinutes: expected },
+        { typeId, assigneeId: tech.id, assigneeIds, details: [extraTypes.map((x) => activeTypes.find((t) => t.id === x)?.name ?? '').filter(Boolean).join(' + '), details.trim()].filter(Boolean).join(' · '), subscriberName: areaTask ? '' : subscriberName, subscriberPhone: areaTask ? null : subscriberPhone || null, zoneId: null, location: areaTask ? areaLocation : [place, location.trim()].filter(Boolean).join(' · '), priority, expectedMinutes: expected },
         me.id,
       )
       saved.current=task;setLocked(true)
@@ -263,12 +269,17 @@ export function NewTaskDialog({ technicians, onClose, typeName, zoneName }: {
     }
   }
 
+  const locationRows: [string, ReactNode][] = areaTask ? [['المناطق', areaLocation]] : [
+    ['المشترك', subscriberName.trim()],
+    ['الجوال', subscriberPhone ? <bdi dir="ltr">{formatPhone(subscriberPhone)}</bdi> : ''],
+    ['المكان', [place, location.trim()].filter(Boolean).join(' · ')],
+  ]
   const aside = (
     <SummaryAside
       title="ملخص المهمة"
       bigLabel="الفني"
       big={selectedNames || 'اختر الفنيين'}
-      rows={[['المطلوب', [typeId, ...extraTypes].map((x) => activeTypes.find((t) => t.id === x)?.name ?? '').filter(Boolean).join(' + ')], ['المشترك', subscriberName.trim()], ['الجوال', subscriberPhone ? <bdi dir="ltr">{formatPhone(subscriberPhone)}</bdi> : ''], ['المكان', [place, location.trim()].filter(Boolean).join(' · ')]]}
+      rows={[['المطلوب', taskTypes.map(id => activeTypes.find(type => type.id === id)?.name).filter(Boolean).join(' + ')], ...locationRows]}
       more={[['الأولوية', priorityInfo[priority].label], ['المدة المتوقعة', durationText(expected)]]}
       note={<span>{shared ? 'مهمة مشتركة: نفس SMS لكل الفنيين من رصيد الشركة، والمكتب بيسجّل الإنجاز.' : 'واتساب: الرسالة كاملة. SMS: من اشتراك الشركة أو جوالك.'}</span>}
     />
@@ -301,12 +312,14 @@ export function NewTaskDialog({ technicians, onClose, typeName, zoneName }: {
             ))}
           </div>
         </div>
+        {areaTask && <AreaTaskFields value={areas} onChange={setAreas} />}
         <label className="field">
           <span className="label">التفاصيل</span>
           <textarea className="textarea" rows={3} value={details} onChange={(e) => setDetails(e.target.value)} placeholder="ماذا يعمل بالضبط؟" />
         </label>
+        {!areaTask && <>
         <div className="two-col">
-          <SubscriberField label="اسم المشترك (اختياري)" value={subscriberName} onChange={setSubscriberName} onPick={(x) => { if (x.p) setSubscriberPhone(x.p); setPlace(placeFor(x.a)); if (x.b) setDetails((d) => d || `طبلون ${x.b}`) }} placeholder="اكتب اسمين وبتطلع بياناته" />
+          <SubscriberField label="اسم المشترك (اختياري)" value={subscriberName} onChange={setSubscriberName} onPick={(x) => { if (x.p) setSubscriberPhone(x.p); setPlace(placeFor(x.a)); if (x.b) setSubscriberDetails(d => d || `طبلون ${x.b}`) }} placeholder="اكتب اسمين وبتطلع بياناته" />
           <label className="field">
             <span className="label">جوال المشترك (اختياري)</span>
             <input className="input ltr num" type="tel" inputMode="tel" placeholder="059 000 0000" value={formatPhone(subscriberPhone)} onChange={(e) => setSubscriberPhone(normalizePhone(e.target.value))} />
@@ -327,6 +340,7 @@ export function NewTaskDialog({ technicians, onClose, typeName, zoneName }: {
             <input className="input" value={location} onChange={(e) => setLocation(e.target.value)} placeholder="مثل: قرب المسجد" />
           </label>
         </div>
+        </>}
         <div className="field">
           <span className="label">الأولوية</span>
           <Segmented<TaskPriority> label="الأولوية" value={priority} options={PRIORITY_OPTIONS} onChange={setPriority} />

@@ -1,3 +1,4 @@
+import { AreaTaskFields, isAreaTask, toggleTaskType } from './AreaTaskFields'
 import { CheckCheck,PhoneIncoming,UserRound,XCircle } from 'lucide-react'
 import { importSubscribers,readSubscribersFile,searchSubscribers,useSubscribers,type Subscriber } from './subscribers'
 import { useMemo,useRef,useState } from 'react'
@@ -25,14 +26,14 @@ export function PrepareDialog({ onClose }: { onClose(): void }) {
   const [area, setArea] = useState('')
   const [picked, setPicked] = useState<Subscriber | null>(null)
   const [focus, setFocus] = useState(false)
-  const [typeId, setTypeId] = useState<number | null>(null)
-  // More than one job for one task: the first chosen is the task's type, the others are written with it.
-  const [extraTypes, setExtraTypes] = useState<number[]>([])
+  const [taskTypes, setTaskTypes] = useState<number[]>([])
+  const [typeId = null, ...extraTypes] = taskTypes
+  const [areas, setAreas] = useState<string[]>([])
+  const areaTask = isAreaTask(types?.find(type => type.id === typeId)?.name ?? '')
+  const areaLocation = areas.join('، ')
   const toggleType = (id: number) => {
-    if (typeId === id) { setTypeId(extraTypes[0] ?? null); setExtraTypes(extraTypes.slice(1)) }
-    else if (extraTypes.includes(id)) setExtraTypes(extraTypes.filter((x) => x !== id))
-    else if (typeId === null) setTypeId(id)
-    else setExtraTypes([...extraTypes, id])
+    setTaskTypes(selected => toggleTaskType(selected, id, types ?? []))
+    setError(null)
   }
   const [details, setDetails] = useState('')
   const [place, setPlace] = useState('')
@@ -55,14 +56,16 @@ export function PrepareDialog({ onClose }: { onClose(): void }) {
 
   async function save(again: boolean) {
     if (!typeId) return setError('اختر المطلوب.')
-    if (phone && !isValidPhone(phone)) return setError('رقم الجوال 10 خانات ويبدأ بـ 059 أو 056.')
+    if (busy) return
+    if (areaTask && !areas.length) return setError('اختار منطقة واحدة على الأقل.')
+    if (!areaTask && phone && !isValidPhone(phone)) return setError('رقم الجوال 10 خانات ويبدأ بـ 059 أو 056.')
     setBusy(true)
     setError(null)
     try {
-      const t = await createTask({ typeId, assigneeId: null, details: fullDetails, subscriberName: name, subscriberPhone: phone || null, zoneId: null, location: where, priority: 'normal', expectedMinutes: typicalMinutes(allTasks ?? [], typeId) ?? 30 }, me.id)
+      const t = await createTask({ typeId, assigneeId: null, details: fullDetails, subscriberName: areaTask ? '' : name, subscriberPhone: areaTask ? null : phone || null, zoneId: null, location: areaTask ? areaLocation : where, priority: 'normal', expectedMinutes: typicalMinutes(allTasks ?? [], typeId) ?? 30 }, me.id)
       toast(`جُهّزت المهمة ${t.number}، بانتظار فني`)
       if (again) {
-        setName(''); clearPick(); setTypeId(null); setExtraTypes([]); setDetails(''); setPlace(''); setLocation(''); setBusy(false)
+        setName(''); clearPick(); setTaskTypes([]); setAreas([]); setDetails(''); setPlace(''); setLocation(''); setBusy(false)
       } else onClose()
     } catch (e) {
       setError(errText(e))
@@ -74,14 +77,14 @@ export function PrepareDialog({ onClose }: { onClose(): void }) {
     <>
       <h3>ملخص المهمة <span className="aside-tag">قبل الحفظ</span></h3>
       <div>
-        <span className="aside-label">المشترك</span>
-        <div className="aside-big">{name.trim() || '—'}</div>
+        <span className="aside-label">{areaTask ? 'المناطق' : 'المشترك'}</span>
+        <div className="aside-big">{(areaTask ? areaLocation : name.trim()) || '—'}</div>
       </div>
-      <div className="aside-box">
+      {!areaTask && <div className="aside-box">
         <div className="aside-row"><span>الجوال</span><b className="num ltr">{phone ? formatPhone(phone) : '—'}</b></div>
         <div className="aside-row"><span>المنطقة</span><b>{area || place || '—'}</b></div>
         <div className="aside-row"><span>الطبلون</span><b className="num">{board || '—'}</b></div>
-      </div>
+      </div>}
       <div className="aside-box aside-hide-sm">
         <div className="aside-row"><span>المطلوب</span><b>{typeLabel || '—'}</b></div>
         {details.trim() && <div className="aside-row"><span>التفاصيل</span><b>{details.trim()}</b></div>}
@@ -99,7 +102,7 @@ export function PrepareDialog({ onClose }: { onClose(): void }) {
       open
       onClose={onClose}
       title="تجهيز مهمة"
-      subtitle="سجّل طلب المشترك، والفني بتختاره بعدين."
+      subtitle="اختار المطلوب، والفني بتختاره بعدين."
       icon={<PhoneIncoming size={20} />}
       aside={aside}
       footer={
@@ -112,6 +115,14 @@ export function PrepareDialog({ onClose }: { onClose(): void }) {
       }
     >
       <div className="form-grid" onKeyDown={(e) => { if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) void save(false) }}>
+        <div className="form-card">
+          <span className="form-card-title">المطلوب <small>· بتقدر تختار أكثر من عمل</small></span>
+          <div className="chips">
+            {activeTypes.map((t) => <Chip key={t.id} pressed={typeId === t.id || extraTypes.includes(t.id)} onClick={() => toggleType(t.id)}>{t.name}</Chip>)}
+          </div>
+          <input className="input" value={details} onChange={(e) => setDetails(e.target.value)} placeholder="تفاصيل إضافية (اختياري)، مثل: فصل خط + إحضار الساعة" />
+        </div>
+        {areaTask ? <AreaTaskFields value={areas} onChange={setAreas} /> : <>
         {picked ? (
           <div className="sub-card">
             <span className="sub-avatar">{picked.n.trim().split(/\s+/).slice(0, 2).map((w) => w[0]).join('')}</span>
@@ -157,13 +168,6 @@ export function PrepareDialog({ onClose }: { onClose(): void }) {
         )}
         <SubscriberHistoryNote name={name} phone={phone || null} />
         <div className="form-card">
-          <span className="form-card-title">المطلوب <small>· بتقدر تختار أكثر من عمل</small></span>
-          <div className="chips">
-            {activeTypes.map((t) => <Chip key={t.id} pressed={typeId === t.id || extraTypes.includes(t.id)} onClick={() => toggleType(t.id)}>{t.name}</Chip>)}
-          </div>
-          <input className="input" value={details} onChange={(e) => setDetails(e.target.value)} placeholder="تفاصيل إضافية (اختياري)، مثل: فصل خط + إحضار الساعة" />
-        </div>
-        <div className="form-card">
           <span className="form-card-title">المكان <small>· اختياري</small></span>
           <div className="two-col">
             <select className="select" aria-label="المكان (اختياري)" value={place} onChange={(e) => setPlace(e.target.value)}>
@@ -174,6 +178,7 @@ export function PrepareDialog({ onClose }: { onClose(): void }) {
             <input className="input" aria-label="وصف إضافي (اختياري)" value={location} onChange={(e) => setLocation(e.target.value)} placeholder="وصف إضافي، مثل: قرب المسجد" />
           </div>
         </div>
+        </>}
         {error && <p className="field-error" role="alert">{error}</p>}
       </div>
     </Dialog>
