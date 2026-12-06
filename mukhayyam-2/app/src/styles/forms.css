@@ -291,7 +291,9 @@
 }
 
 /* ---------- The loads table: one column for each hour band, as on the paper ---------- */
-.bg { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 6px; min-width: 0; direction: rtl; }
+.bg { display: grid; gap: 8px; min-width: 0; direction: rtl; }
+.bg-col { display: grid; align-content: start; gap: 6px; min-width: 0; }
+.bg-cells { display: grid; grid-template-columns: repeat(3, minmax(44px, 1fr)); gap: 4px; }
 .bg-h { display: grid; justify-items: center; align-content: end; line-height: 1.15; padding-bottom: 2px; }
 .bg-h b { font-size: 1.25rem; font-weight: 800; color: var(--brand-text); }
 .bg-h small { color: var(--muted); font-size: 0.71875rem; font-weight: 700; }
@@ -307,7 +309,7 @@
 .bg-avg { display: grid; place-items: center; height: 40px; border-radius: 12px; background: var(--brand-soft); color: var(--brand-text); font-size: 1rem; }
 .bg-avg .bg-dash { color: var(--faint); font-weight: 700; }
 .bg-cap { margin: 2px 0 0; font-size: 0.78125rem; color: var(--muted); text-align: start; }
-@media (max-width: 420px) { .bg { gap: 4px; } .bg-in { font-size: 1rem; height: 44px; border-radius: 10px; } .bg-h b { font-size: var(--fs-lg); } }
+@media (max-width: 420px) { .bg { gap: 6px; --bg-col: 150px; } .bg-in { font-size: 1rem; height: 44px; border-radius: 10px; } .bg-h b { font-size: var(--fs-lg); } }
 
 .zloads-head { flex-wrap: wrap; gap: 10px 12px; }
 .zloads-head > div { min-width: 0; flex: 1 1 200px; }
@@ -364,7 +366,6 @@
 
 /* Seven generator bands stay readable; scroll the inputs, never the whole page. */
 .bg-wrap { min-width: 0; max-width: 100%; overflow-x: auto; padding: 4px; margin: -4px; }
-.bg-wrap[data-extended] .bg { min-width: 380px; }
 .gloads { min-width: 0; }
 
 .distribution-generator-loads { display: grid; grid-template-columns: minmax(0,1fr); gap: 16px; min-width: 0; padding-top: 20px; margin-top: 8px; border-top: 1px solid var(--line); }
@@ -376,18 +377,3 @@
 .bg-suggestion:hover,.bg-suggestion:focus-visible { border-color:var(--brand-text); }
 .bg-suggestion b { color:var(--brand-text); }
 
-.bg-hourly-cards { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,220px),1fr)); gap:10px; }
-.bg-hourly-period { display:grid; align-content:start; gap:8px; min-width:0; padding:10px; border:1px solid var(--line); border-radius:14px; background:var(--sunken); }
-.bg-period-heading,.bg-period-mean { display:flex; align-items:center; justify-content:space-between; gap:6px; }
-.bg-period-heading { min-height:36px; flex-wrap:wrap; color:var(--muted); font-size:var(--fs-sm); }
-.bg-period-range { display:inline-flex; align-items:baseline; gap:5px; color:var(--brand-text); font-size:1.55rem; line-height:1.15; font-weight:800; font-variant-numeric:tabular-nums; white-space:nowrap; }
-.bg-period-time { display:inline-flex; align-items:baseline; gap:2px; }
-.bg-period-time small { font-size:.8rem; }
-.bg-period-dash { color:var(--muted); font-size:1.1rem; }
-.bg-period-mean b { color:var(--brand-text); font-weight:800; }
-.bg-hourly-inputs { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:6px; }
-.bg-hour { display:grid; min-width:0; gap:3px; text-align:center; }
-.bg-hour>span { color:var(--muted); font-size:12px; }
-.bg-hour .bg-in { width:100%; min-height:42px; }
-.bg-period-mean { min-height:34px; padding:5px 8px; border-radius:8px; background:var(--brand-soft); font-size:var(--fs-sm); }
-.bg-hourly-period .bg-suggestion { display:flex; align-items:center; justify-content:space-between; gap:8px; min-height:36px; padding-inline:8px; }

@@ -18,7 +18,7 @@ import { Button,Pill } from '../../ui/primitives'
 import { useToast } from '../../ui/Toast'
 import { useConfirm } from '../../ui/Confirm'
 import { SheetStateError } from '../sheets/workflow'
-import { smsUrl,taskLink,taskMessage,taskSms,taskSmsFull,whatsappUrl } from './message'
+import { smsUrl,taskLink,taskMessage,taskSmsCompany,taskSmsFull,whatsappUrl } from './message'
 import { sendCompanySms,smsError } from '../sms/repo'
 import {
 isSharedTask,durationText,typicalMinutes,
@@ -53,14 +53,14 @@ export function useTechnicians(): Employee[] {
 }
 
 /**
- * Sends an order. WhatsApp: the full text with the «finished» link. SMS: one short message (no link);
+ * Sends an order. WhatsApp: the full text with the «finished» link. SMS: the whole order (full subscriber name, no link) in at most 3 messages;
  * the manager's go out from the company's subscription when there is internet, anyone else's (مهند)
  * from his own phone's SMS app, as before.
  */
 async function sendOrder(task: Task, channel: Channel, tech: Employee & { phone: string }, names: { type: string; zone?: string | null }, company: boolean): Promise<'company' | 'phone'> {
   const phone = tech.phone
   if (channel === 'sms' && company && navigator.onLine) {
-    const r = await sendCompanySms([phone], taskSms(task, names), task.id)
+    const r = await sendCompanySms([phone], taskSmsCompany(task, names), task.id)
     if (!r.sent) throw new SmsError(`ما انبعتت الرسالة: ${smsError(r.failed[0]?.code ?? '')}`)
     await refreshTasks()
     return 'company'

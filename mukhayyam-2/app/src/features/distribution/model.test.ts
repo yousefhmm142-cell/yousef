@@ -68,7 +68,7 @@ describe('loads by hour', () => {
   it('an older draft without the table gets an empty one', () => {
     const s = newSheet('2026-10-30', zones, 'e1', null, '')
     const old = { ...s, zones: s.zones.map(({ bands: _b, ...z }) => z) } as unknown as typeof s
-    expect(reconcileSheet(old, zones).zones[0]!.bands).toHaveLength(6)
+    expect(reconcileSheet(old, zones).zones[0]!.bands).toHaveLength(7)
   })
 })
 

@@ -37,18 +37,19 @@ export function phaseImbalancePct(loads: Loads): number | null {
 
 // ---------- Loads by hour (the paper's table: 9 · 12 · 3 · 6 · 9 · 12) ----------
 
-/** The six bands of the day. «9» is 7→9, «12» is 9→12, «3» is 12→3 … the last «12» is 9 at night → midnight. */
+/** The seven periods of the day, named by the middle hour: 8 · 11 · 2 · 5 · 8 · 11 · 2 (the last one is 12→3 after midnight). */
 export const BANDS = [
-  { label: '9', range: '7–9', from: 7 * 60, to: 9 * 60 },
-  { label: '12', range: '9–12', from: 9 * 60, to: 12 * 60 },
-  { label: '3', range: '12–3', from: 12 * 60, to: 15 * 60 },
-  { label: '6', range: '3–6', from: 15 * 60, to: 18 * 60 },
-  { label: '9', range: '6–9', from: 18 * 60, to: 21 * 60 },
-  { label: '12', range: '9–12', from: 21 * 60, to: 24 * 60 },
+  { label: '8', range: '6–9 ص', from: 6 * 60, to: 9 * 60 },
+  { label: '11', range: '9–12', from: 9 * 60, to: 12 * 60 },
+  { label: '2', range: '12–3', from: 12 * 60, to: 15 * 60 },
+  { label: '5', range: '3–6', from: 15 * 60, to: 18 * 60 },
+  { label: '8', range: '6–9', from: 18 * 60, to: 21 * 60 },
+  { label: '11', range: '9–12', from: 21 * 60, to: 24 * 60 },
+  { label: '2', range: '12–3 ص', from: 24 * 60, to: 27 * 60 },
 ] as const
 
-/** Generators add a seventh reading for midnight to 03:00 the following morning. */
-export const GENERATION_BANDS = [{ ...BANDS[0], range: '6–9 ص', from: 6 * 60 }, ...BANDS.slice(1), { label: '3', range: '12–3 ص', from: 24 * 60, to: 27 * 60 }] as const
+/** Generators use the same seven periods (one reading per hour inside each). */
+export const GENERATION_BANDS = BANDS
 
 /** Distribution: three readings in every band (a zone). */
 export type BandReadings = Loads[]

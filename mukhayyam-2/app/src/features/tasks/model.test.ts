@@ -61,3 +61,14 @@ describe('full SMS from the office phone', () => {
     expect(taskSmsFull(t, { type: 'فصل ووصل' })).toBe('مهمة 38: فصل ووصل\nإعادة شبك + تركيب ساعة فحص\nالمشترك: مروان عبد الفتاح حمدان 0599450333\nالمكان: أبو عمار · طبلون 15')
   })
 })
+
+import { taskSmsCompany, SMS_MAX_CHARS } from './message'
+describe('company SMS order', () => {
+  it('has the full name, no link, and never more than 3 messages', () => {
+    const t = { ...base, subscriberName: 'مروان عبد الفتاح حمدان', details: 'تفصيل '.repeat(80), linkToken: 'tok' }
+    const m = taskSmsCompany(t, { type: 'فصل ووصل', zone: 'أبو عمار' })
+    expect(m).toContain('مروان عبد الفتاح حمدان')
+    expect(m).not.toMatch(/https?:|\/t\//)
+    expect(m.length).toBeLessThanOrEqual(SMS_MAX_CHARS)
+  })
+})
