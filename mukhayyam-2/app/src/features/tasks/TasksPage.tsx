@@ -5,7 +5,7 @@ import { EmptyArt } from '../../ui/fx/EmptyArt'
 import { CountUp } from '../../ui/fx/CountUp'
 import { Skeleton } from '../../ui/fx/Skeleton'
 import { useLiveQuery } from 'dexie-react-hooks'
-import { Undo2,ArrowRightLeft,Search,X,AlarmClock,CalendarDays,CheckCheck,ChevronLeft,ChevronRight,ListChecks,MapPin,Phone,PhoneIncoming,Plus,Printer,ScrollText,UserRound } from 'lucide-react'
+import { Undo2,ArrowRightLeft,Search,X,AlarmClock,CalendarClock,CalendarDays,CheckCheck,ChevronLeft,ChevronRight,ListChecks,MapPin,Phone,PhoneIncoming,Plus,Printer,ScrollText,UserRound } from 'lucide-react'
 import { dailyWork,useSealWork } from './sealWork'
 import { fold } from './subscribers'
 import { useEffect,useMemo,useState } from 'react'
@@ -27,6 +27,7 @@ import { useZones } from '../distribution/repo'
 import {
 isSharedTask,taskAssignees,isAssignedTo,
 durationText,
+issuedLabel,
 elapsedMinutes,isOpen,
 isOverdue,
 priorityInfo,taskStatusInfo,type Task
@@ -201,7 +202,8 @@ export function TasksPage() {
                     <span><UserRound size={14} />{t.subscriberName || 'بدون اسم'}</span>
                     {t.subscriberPhone && <a href={`tel:${t.subscriberPhone}`} className="num ltr" onClick={(e) => e.stopPropagation()}><Phone size={14} />{formatPhone(t.subscriberPhone)}</a>}
                     {(zoneName(t.zoneId) || t.location) && <span><MapPin size={14} />{[zoneName(t.zoneId), t.location].filter(Boolean).join(' · ')}</span>}
-                    <span className="muted num">{(() => { const m = Math.round((now.getTime() - Date.parse(t.createdAt)) / 60000); return m < 1 ? 'الآن' : `من ${durationText(m)}` })()}</span>
+                    <span className="prep-issued num"><CalendarClock size={14} />{issuedLabel(t.createdAt)}</span>
+                    <small className="muted num">{(() => { const m = Math.round((now.getTime() - Date.parse(t.createdAt)) / 60000); return m < 1 ? 'الآن' : `من ${durationText(m)}` })()}</small>
                   </span>
                 </span>
                 <Button variant="primary" onClick={() => setGiving(t.id)}>أعطيها لفني</Button>
@@ -259,6 +261,7 @@ export function TasksPage() {
                       {zoneName(t.zoneId) && <> · {zoneName(t.zoneId)}</>}
                       {t.location && <> · {t.location}</>}
                     </span>
+                    <span className="task-meta muted num"><CalendarClock size={13} />طلعت {issuedLabel(t.createdAt)}</span>
                   </span>
                   <span className="task-side">
                     <Pill tone={overdue ? 'danger' : taskStatusInfo[t.status].tone}>{overdue ? 'تجاوزت وقتها' : taskStatusInfo[t.status].label}</Pill>

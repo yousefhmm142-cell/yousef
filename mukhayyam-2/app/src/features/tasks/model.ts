@@ -1,3 +1,4 @@
+import { describeDay, toISODate } from '../../lib/dates'
 import type { Tone } from '../../ui/primitives'
 
 // A field order from the manager to one technician. Technicians have no app: the order reaches
@@ -154,4 +155,14 @@ export function typicalMinutes(tasks: Task[], typeId: number): number | null {
   const mid = took.length / 2
   const median = took.length % 2 ? took[Math.floor(mid)]! : (took[mid - 1]! + took[mid]!) / 2
   return EXPECTED_OPTIONS.reduce((best, m) => (Math.abs(m - median) < Math.abs(best - median) ? m : best), EXPECTED_OPTIONS[0]!)
+}
+
+
+const issuedTime = new Intl.DateTimeFormat('ar-EG-u-nu-latn', { hour: 'numeric', minute: '2-digit', hour12: true, timeZone: 'Asia/Gaza' })
+/** When a task was issued, e.g. «الأحد 6 ديسمبر 2026 · 10:12 ص» (the day, the date and the time). */
+export function issuedLabel(iso: string | null | undefined): string {
+  const d = iso ? new Date(iso) : null
+  if (!d || Number.isNaN(d.getTime())) return ''
+  const day = describeDay(toISODate(d))
+  return `${day.weekday} ${day.date} · ${issuedTime.format(d)}`
 }

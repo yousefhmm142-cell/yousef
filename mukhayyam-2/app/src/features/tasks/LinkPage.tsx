@@ -9,7 +9,7 @@ import { useOnline } from '../../lib/useOnline'
 import { Button, Logo, Pill } from '../../ui/primitives'
 import { useConfirm } from '../../ui/Confirm'
 import { SheetStateError } from '../sheets/workflow'
-import { durationText, priorityInfo } from './model'
+import { durationText, issuedLabel, priorityInfo } from './model'
 import { actOnTaskLink, openTaskLink, type LinkTask } from './repo'
 import { buzz } from '../../lib/appearance'
 
@@ -146,6 +146,7 @@ function TaskView({ task }: { task: LinkTask }) {
           </li>
         )}
         {(task.zone || task.location) && <li><MapPin size={16} /><span>{[task.zone, task.location].filter(Boolean).join(' · ')}</span></li>}
+        {task.sent_at && <li className="muted"><span>طلعت: {issuedLabel(task.sent_at)}</span></li>}
         <li className="muted"><span>المدة المتوقعة: {durationText(task.expected_minutes)} · {task.assignee}</span></li>
       </ul>
     </section>

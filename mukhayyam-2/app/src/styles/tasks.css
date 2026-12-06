@@ -399,3 +399,5 @@
 .task-area-option input { flex:none; accent-color:var(--brand-text); }
 .task-area-option:focus-within { outline:2px solid var(--brand-text); outline-offset:1px; }
 .task-area-option:has(input:checked) { border-color:var(--brand-text); background:var(--brand-soft); }
+.prep-issued { color: var(--ink); font-weight: 700; }
+.prep-meta small { font-size: var(--fs-xs); }

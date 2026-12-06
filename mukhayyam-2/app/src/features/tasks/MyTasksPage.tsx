@@ -10,7 +10,7 @@ import { useDocumentTitle } from '../../lib/useDocumentTitle'
 import { Button, Pill } from '../../ui/primitives'
 import { useToast } from '../../ui/Toast'
 import { refreshTasks, useTasks, useTaskTypes } from './repo'
-import { isAssignedTo, isSharedTask, isOpen, taskStatusInfo, type Task } from './model'
+import { isAssignedTo, isSharedTask, isOpen, issuedLabel, taskStatusInfo, type Task } from './model'
 
 export async function actOwnTask(task: Task, employeeId: string, action: 'start' | 'done', notes = '') {
   if (!isAssignedTo(task,employeeId) || isSharedTask(task) || !isOpen(task) || (action === 'done' && task.status !== 'in_progress'))
@@ -126,6 +126,7 @@ export function MyTasksPage() {
               </h2>
               <Pill tone={taskStatusInfo[t.status].tone}>{taskStatusInfo[t.status].label}</Pill>
             </header>
+            <p className="muted num">طلعت: {issuedLabel(t.createdAt)}</p>
             {isSharedTask(t) && <p className="muted">مهمة مشتركة · المكتب بيسجّل إنجازها.</p>}
             {t.details && <p>{t.details}</p>}
             {t.subscriberName && <p>المشترك: {t.subscriberName}</p>}
