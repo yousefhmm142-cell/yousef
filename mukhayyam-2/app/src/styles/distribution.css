@@ -118,9 +118,10 @@
 /* Phones: "send" takes its own full row under the zones. */
 .zone-item.send { grid-column: 1 / -1; }
 
-/* The zones sit at the side only on a very wide screen; otherwise they go on top so the loads table gets the full width. */
-@media (min-width: 1800px) {
-  .zone-layout { grid-template-columns: 260px minmax(0, 1fr); align-items: start; }
+/* The zones sit in a column at the side (right); the page grows on wide screens so the loads table keeps its room. */
+.page:has(.entry.wide) { max-width: 1560px; }
+@media (min-width: 901px) {
+  .zone-layout { grid-template-columns: 215px minmax(0, 1fr); align-items: start; }
   .zone-nav {
     grid-template-columns: 1fr; gap: 6px; padding: 8px; border-radius: var(--r-lg);
     position: sticky; top: calc(var(--topbar-h) + 32px);
