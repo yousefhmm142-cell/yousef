@@ -48,7 +48,7 @@ export function BandGrid({ bands=BANDS, rows, values, onChange, max, average, un
           <div key={b} className="bg-col">
             <div className="bg-h">
               <b className="num">{band.label}</b>
-              <small className="num">{band.range}</small>
+              <small><bdi dir="ltr" className="num">{band.range.split(' ')[0]}</bdi>{band.range.includes(' ') && <> {band.range.split(' ')[1]}</>}</small>
             </div>
             <div className="bg-cells">
               {Array.from({ length: rows }, (_, r) => (

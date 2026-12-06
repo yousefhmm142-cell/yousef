@@ -292,6 +292,7 @@
 
 /* ---------- The loads table: one column for each hour band, as on the paper ---------- */
 .bg { display: grid; gap: 8px; min-width: 0; direction: rtl; }
+.bg-col:not(:first-child) { border-inline-start: 1.5px solid color-mix(in srgb, var(--brand-text) 28%, var(--line)); padding-inline-start: 8px; }
 .bg-col { display: grid; align-content: start; gap: 6px; min-width: 0; }
 .bg-cells { display: grid; grid-template-columns: repeat(3, minmax(44px, 1fr)); gap: 4px; }
 .bg-h { display: grid; justify-items: center; align-content: end; line-height: 1.15; padding-bottom: 2px; }
