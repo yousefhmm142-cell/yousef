@@ -17,7 +17,7 @@ let checking: Promise<'current' | 'updating' | 'offline' | 'pending'> | undefine
 
 async function latestBuild(): Promise<string | null> {
   const controller = new AbortController()
-  const timer = window.setTimeout(() => controller.abort(), 3500)
+  const timer = window.setTimeout(() => controller.abort(), 8000)
   try {
     const res = await fetch('/version.json', { cache: 'no-store', signal: controller.signal })
     if (!res.ok) return null
@@ -48,7 +48,7 @@ function waitForInstalledWorker(reg: ServiceWorkerRegistration): Promise<Service
       installing?.addEventListener('statechange', check)
       check()
     }
-    const timer = window.setTimeout(() => finish(null), 6000)
+    const timer = window.setTimeout(() => finish(null), 40_000)
     reg.addEventListener('updatefound', observe)
     observe()
     void reg.update().then(check).catch(() => finish(null))
@@ -75,7 +75,7 @@ async function applyUpdate(): Promise<'updating' | 'pending'> {
         window.location.reload()
       }
     }
-    const timer = window.setTimeout(() => finish('pending'), 5000)
+    const timer = window.setTimeout(() => finish('pending'), 10_000)
     applying = true
     navigator.serviceWorker.addEventListener('controllerchange', change)
     try { worker.postMessage({ type: 'SKIP_WAITING' }) } catch { finish('pending') }
@@ -91,15 +91,37 @@ function offerUpdate() {
   const button = bar.querySelector('button')!
   button.addEventListener('click', async () => {
     button.disabled = true
+    const label = button.textContent
+    button.textContent = 'جاري التحديث…'
     const result = await checkNow()
     if (result === 'current') bar.remove()
     if (result === 'offline' || result === 'pending') {
-      bar.querySelector('span')!.textContent = 'التحديث لسه مش جاهز. جرّب لما يتحسن الاتصال.'
+      bar.querySelector('span')!.textContent = result === 'offline' ? 'ما قدرنا نوصل للموقع. جرّب لما يتحسن الاتصال.' : 'التحديث ما كمل. اضغط مرة ثانية.'
+      button.textContent = label
       button.disabled = false
     }
   })
   bar.querySelector('.m2-ub-x')!.addEventListener('click', () => bar.remove())
   document.body.appendChild(bar)
+}
+
+/**
+ * Last resort when the new worker will not install (a stuck or half-installed worker): the connection is
+ * proven by fetching the page itself, then the old worker and its caches go and the page loads fresh from the
+ * network. Saved work lives in IndexedDB, which this does not touch.
+ */
+async function reloadFresh(): Promise<'updating' | 'pending'> {
+  try {
+    const ok = await fetch('/', { cache: 'no-store' }).then((r) => r.ok).catch(() => false)
+    if (!ok) return 'pending'
+    const regs = await navigator.serviceWorker.getRegistrations()
+    await Promise.all(regs.map((r) => r.unregister()))
+    if ('caches' in window) await Promise.all((await caches.keys()).map((k) => caches.delete(k)))
+  } catch {
+    return 'pending'
+  }
+  window.location.reload()
+  return 'updating'
 }
 
 export function checkNow(): Promise<'current' | 'updating' | 'offline' | 'pending'> {
@@ -109,7 +131,8 @@ export function checkNow(): Promise<'current' | 'updating' | 'offline' | 'pendin
     const latest = await latestBuild()
     if (!latest) return 'offline' as const
     if (latest === __BUILD_ID__) return 'current' as const
-    return applyUpdate()
+    const applied = await applyUpdate()
+    return applied === 'pending' ? reloadFresh() : applied
   })().finally(() => { checking = undefined })
   return checking
 }

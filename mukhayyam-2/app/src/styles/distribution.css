@@ -24,7 +24,7 @@
 .summary-row.as-button:hover { background: var(--surface-2); }
 .summary-row.total { background: var(--surface-2); }
 .summary-row.total b { color: var(--ink); font-weight: 800; }
-.entry.wide { max-width: 1280px; }
+.entry.wide { max-width: 1480px; }
 
 .kpi-text { font-size: 1.375rem; letter-spacing: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 
@@ -92,7 +92,7 @@
 .site-history-switch .segmented button { flex: 1; }
 
 /* ---------- Distribution sheet: every zone listed at the side (laptop) or in a grid (phone) ---------- */
-.entry.wide { max-width: 1080px; }
+.entry.wide { max-width: 1480px; }
 .zone-layout { display: grid; gap: 14px; }
 .zone-main { display: grid; gap: 14px; min-width: 0; align-content: start; }
 .zone-nav { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
@@ -118,7 +118,8 @@
 /* Phones: "send" takes its own full row under the zones. */
 .zone-item.send { grid-column: 1 / -1; }
 
-@media (min-width: 901px) {
+/* The zones sit at the side only on a very wide screen; otherwise they go on top so the loads table gets the full width. */
+@media (min-width: 1800px) {
   .zone-layout { grid-template-columns: 260px minmax(0, 1fr); align-items: start; }
   .zone-nav {
     grid-template-columns: 1fr; gap: 6px; padding: 8px; border-radius: var(--r-lg);
