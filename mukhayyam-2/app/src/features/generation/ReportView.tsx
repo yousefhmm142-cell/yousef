@@ -76,7 +76,7 @@ export function ReportView({ report, ctx }: { report: SiteReport; ctx: ReturnTyp
     <div className="report">
       <div className="kpis">
         <div className="kpi hero fx-fuel-card">
-          <FuelTank days={outlook.days} warn={settings.fuelDaysWarn} danger={settings.fuelDaysDanger} />
+          <FuelTank liters={totals.remaining} days={outlook.days} warn={settings.fuelDaysWarn} danger={settings.fuelDaysDanger} />
           <div className="kpi-label"><span className="kpi-ico"><Droplet size={16} /></span>الرصيد المتبقي</div>
           <div className="kpi-value num"><CountUp value={totals.remaining} /><small>لتر</small></div>
           <div className="kpi-sub">

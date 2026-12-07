@@ -64,9 +64,17 @@
 @media print { .fx-decoration, .fx-fuel, .fx-heat-legend, .fx-peak { display: none !important; }.fx-heat { background: transparent !important; color: inherit !important; box-shadow: none !important; } }
 /* The tank stays beside the figures, below the full-width label. */
 .kpi.hero.fx-fuel-card { padding: 16px 18px !important; }
-.kpi.hero > .fx-fuel { position: absolute; width: 50px; height: 82px; inset-inline-end: 8px; bottom: 12px; }
-.fx-fuel-card .kpi-value, .fx-fuel-card .kpi-sub { padding-inline-end: 44px; }
-@media (max-width: 900px) { .kpi.hero.fx-fuel-card { padding: 14px !important; }.kpi.hero > .fx-fuel { width: 38px; height: 64px; inset-inline-end: 6px; }.fx-fuel-card .kpi-value, .fx-fuel-card .kpi-sub { padding-inline-end: 30px; } }
+.kpi.hero > .fx-fuel { position: absolute; width: 74px; height: 100px; inset-inline-end: 8px; bottom: 12px; --tk-a: #b45309; --tk-b: #f6c25b; color: #fff; overflow: visible; filter: drop-shadow(0 10px 14px #0006); }
+.fx-fuel[data-tone='danger'] { --tk-a: #c2243b; --tk-b: #ff8a96; }
+.fx-fuel[data-tone='muted'] { --tk-a: #8b8b8b; --tk-b: #cfcfcf; }
+.fx-tk-body { fill: #ffffff1f; }
+.fx-tk-edge { fill: none; stroke: #ffffffd9; stroke-width: 2.4; }
+.fx-tk-cap { fill: #ffffffb0; }
+.fx-tk-rib { stroke: #ffffff66; stroke-width: 1; stroke-dasharray: 3 4; }
+.fx-tk-scale line { stroke: #ffffffb0; stroke-width: 1.2; }
+.fx-tk-scale text, .fx-tk-unit { fill: #ffffffcc; font-size: 8px; font-weight: 700; }
+.fx-fuel-card .kpi-sub { padding-inline-end: 84px; }
+@media (max-width: 900px) { .kpi.hero.fx-fuel-card { padding: 14px !important; }.kpi.hero > .fx-fuel { width: 62px; height: 84px; inset-inline-end: 4px; }.fx-fuel-card .kpi-sub { padding-inline-end: 66px; } }
 
 .fx-day-scroll { overflow-x: auto; padding: 14px 24px; }.fx-day-axis { position: relative; min-width: 620px; height: 100px; margin-top: 6px; }
 .fx-day-line { position: absolute; inset-inline: 0; top: 40px; height: 2px; background: var(--line); }
