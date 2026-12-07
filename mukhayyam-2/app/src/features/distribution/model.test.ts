@@ -122,3 +122,15 @@ describe('hours and averages worked out for her', () => {
     expect(loadAverage([100, null, 100])).toBeNull()
   })
 })
+
+describe('a draft saved with the older six periods', () => {
+  it('gets the seventh period so the last hours can be typed and saved', () => {
+    const s = newSheet('2026-10-30', zones, 'e1', null, '')
+    s.zones[0]!.bands = s.zones[0]!.bands.slice(0, 6)
+    s.zones[0]!.bands[1] = [5, 6, 7]
+    const r = reconcileSheet(s, zones)
+    expect(r.zones[0]!.bands).toHaveLength(7)
+    expect(r.zones[0]!.bands[1]).toEqual([5, 6, 7])
+    expect(r.zones[0]!.bands[6]).toEqual([null, null, null])
+  })
+})

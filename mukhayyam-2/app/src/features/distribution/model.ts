@@ -1,6 +1,6 @@
 import type { ISODate } from '../../lib/dates'
 import { sum } from '../../lib/numbers'
-import { bandsInSpan, emptyBandReadings, emptyLoads, hasBandReadings, loadsComplete, phaseImbalancePct, readingsAverage, type BandReadings, type LoadUnit, type Loads } from '../sheets/loads'
+import { BANDS, bandsInSpan, emptyBandReadings, padBands, emptyLoads, hasBandReadings, loadsComplete, phaseImbalancePct, readingsAverage, type BandReadings, type LoadUnit, type Loads } from '../sheets/loads'
 import { blankMeta, newId, type SheetMeta } from '../sheets/workflow'
 
 // The device keeps one day's sheet as a single document; the server stores it in
@@ -70,9 +70,10 @@ export function newSheet(sheetDate: ISODate, zones: Zone[], createdBy: string, p
 export function reconcileSheet(sheet: DistributionSheet, zones: Zone[]): DistributionSheet {
   const missing = zones.filter((z) => z.isActive && !sheet.zones.some((e) => e.zoneId === z.id))
   // A draft started before the hourly table existed gets an empty one.
-  const old = sheet.zones.some((e) => !e.bands)
+  // …and one saved with the older six periods gets the seventh (12–3 after midnight) empty.
+  const old = sheet.zones.some((e) => !e.bands || e.bands.length < BANDS.length)
   if (!missing.length && !old) return sheet
-  const kept = old ? sheet.zones.map((e) => (e.bands ? e : { ...e, bands: emptyBandReadings() })) : sheet.zones
+  const kept = old ? sheet.zones.map((e) => ({ ...e, bands: padBands(e.bands) })) : sheet.zones
   return { ...sheet, zones: [...kept, ...missing.map((z) => emptyEntry(z, null))] }
 }
 

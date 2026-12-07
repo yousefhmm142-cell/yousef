@@ -70,6 +70,9 @@ export const readBandReadings = (raw: unknown): BandReadings =>
     const row = Array.isArray(raw) && Array.isArray(raw[i]) ? (raw[i] as unknown[]) : []
     return [toNum(row[0]), toNum(row[1]), toNum(row[2])]
   })
+/** A saved table with fewer periods than today's (the old six) gets the missing ones empty. */
+export const padBands = (b: BandReadings | undefined): BandReadings =>
+  BANDS.map((_, i) => (b?.[i] ? ([b[i]![0] ?? null, b[i]![1] ?? null, b[i]![2] ?? null] as Loads) : emptyLoads()))
 export const readBandValues = (raw: unknown): BandValues => GENERATION_BANDS.map((_, i) => (Array.isArray(raw) ? toNum(raw[i]) : null))
 
 export const hasBandReadings = (b: BandReadings | undefined): boolean => !!b && b.some((l) => l.some((x) => x !== null))

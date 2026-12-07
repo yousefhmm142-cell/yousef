@@ -16,6 +16,7 @@ import { useToast } from '../../ui/Toast'
 import { MissingList } from '../generation/EntrySteps'
 import { OfflineSendNote } from '../generation/EntryPage'
 import { BandGrid } from '../sheets/BandGrid'
+import { padBands } from '../sheets/loads'
 import { bandAverage, bandsDayAverage, LOAD_UNIT_OPTIONS } from '../sheets/loads'
 import { BackButton, DayJump, DoPreviousFirst, SaveBadge, SentHeader, UnsentBanner } from '../sheets/ui'
 import { useDraft } from '../sheets/useDraft'
@@ -345,7 +346,7 @@ function ZoneLoads({ entry, name, set }: { entry: ZoneEntry; name: string; set: 
         max={unit === 'A' ? 2000 : 1000}
         values={entry.bands.map((b) => b)}
         average={entry.bands.map(bandAverage)}
-        onChange={(b, r, v) => set((z) => void (z.bands[b]![r] = v))}
+        onChange={(b, r, v) => set((z) => { z.bands = padBands(z.bands); z.bands[b]![r] = v })}
       />
       <div className="avg-line" aria-live="polite">
         <span>متوسط اليوم <small>(من الساعات اللي اكتملت قراءاتها الثلاثة)</small></span>
