@@ -36,11 +36,35 @@ export function taskSms(t: Task, names: { type: string; zone?: string | null }):
   return fit([head, t.subscriberPhone ?? ''].filter(Boolean)).slice(0, 70)
 }
 
+/** One long SMS is cut in parts of 67 letters; the office phone's message never goes past two of them. */
+export const PHONE_SMS_MAX = 134
+
 /**
- * The order as a full SMS from the office phone (مهند): the whole subscriber name and every detail,
- * even if it takes two messages; still no link.
+ * The order as an SMS from the office phone (مهند): short, no link, never more than two messages. The whole
+ * subscriber name and phone always stay; the details are cut first, then the place.
  */
 export function taskSmsFull(t: Task, names: { type: string; zone?: string | null }): string {
+  const flag = t.priority === 'emergency' ? 'طارئ ' : t.priority === 'urgent' ? 'مستعجل ' : ''
+  const head = `${flag}مهمة${isSharedTask(t) ? ' مشتركة' : ''} ${t.number}: ${names.type}`
+  const who = [t.subscriberName.trim(), t.subscriberPhone].filter(Boolean).join(' ')
+  const place = [names.zone, t.location.trim()].filter(Boolean).join(' · ')
+  const details = t.details.trim()
+  const join = (xs: string[]) => xs.filter(Boolean).join('\n')
+  const whole = join([head, who, place, details])
+  if (whole.length <= PHONE_SMS_MAX) return whole
+  const room = PHONE_SMS_MAX - join([head, who, place]).length - 1
+  if (room >= 10) return join([head, who, place, `${details.slice(0, room - 1).trimEnd()}…`])
+  const noDetails = join([head, who, place])
+  if (noDetails.length <= PHONE_SMS_MAX) return noDetails
+  const bare = join([head, who])
+  return bare.length <= PHONE_SMS_MAX ? bare : bare.slice(0, PHONE_SMS_MAX)
+}
+
+/**
+ * The order from the company's SMS credit: the whole subscriber name, phone, place and every detail, never a
+ * link. It may take as many messages as it needs.
+ */
+export function taskSmsCompany(t: Task, names: { type: string; zone?: string | null }): string {
   const flag = t.priority === 'emergency' ? 'طارئ: ' : t.priority === 'urgent' ? 'مستعجل: ' : ''
   const lines = [`${flag}مهمة${isSharedTask(t) ? ' مشتركة' : ''} ${t.number}: ${names.type}`]
   if (t.details.trim()) lines.push(t.details.trim())
@@ -49,14 +73,6 @@ export function taskSmsFull(t: Task, names: { type: string; zone?: string | null
   const where = [names.zone, t.location.trim()].filter(Boolean).join(' · ')
   if (where) lines.push(`المكان: ${where}`)
   return lines.join('\n')
-}
-
-/**
- * The order from the company's SMS credit: the whole subscriber name, phone, place and every detail, never a
- * link. It may take as many messages as it needs.
- */
-export function taskSmsCompany(t: Task, names: { type: string; zone?: string | null }): string {
-  return taskSmsFull(t, names)
 }
 
 /** WhatsApp only opens the chat with the country code the person registered with (972 for most here). */
