@@ -806,7 +806,7 @@ with x as(insert into public.tasks(task_type_id,assignee_id,assignee_ids,subscri
 select test.ok((select cardinality(assignee_ids)=2 and assignee_id=assignee_ids[1] from public.tasks where id=(select v from test.ids where k='joint_task')),'one shared order keeps both technicians with a compatible primary');
 select test.fails($$insert into public.tasks(task_type_id,assignee_ids,expected_minutes) values(2,array[gen_random_uuid()],30)$$,'%invalid_technician%','shared assignment rejects unknown technicians');
 select test.fails($$insert into public.tasks(task_type_id,assignee_ids,expected_minutes) values(2,array[public.current_employee_id()],30)$$,'%invalid_technician%','a staff account cannot be added as a technician');
-select test.ok(public.task_sms_units(public.shared_task_sms_text((select v from test.ids where k='joint_task')))<=70,'shared SMS fits one Unicode segment');
+select test.ok(public.shared_task_sms_text((select v from test.ids where k='joint_task')) like '%المشترك: مشترك مشتركة وهمي%' and public.shared_task_sms_text((select v from test.ids where k='joint_task')) like '%تركيب تجريبي مشترك%' and public.shared_task_sms_text((select v from test.ids where k='joint_task')) !~ 'https?:|/t/','shared SMS carries the whole name and details, with no link');
 select test.ok(public.task_sms_units('😀')=2 and public.task_sms_units(public.task_sms_trim(repeat('😀',50)))=70,'SMS billing length handles non-BMP Unicode without cutting a character');
 reset role;select test.login((select full_name from public.employees where id=(select v from test.ids where k='joint_b')));set role authenticated;
 select test.ok(exists(select 1 from public.tasks where id=(select v from test.ids where k='joint_task')),'secondary technician can read their shared order');

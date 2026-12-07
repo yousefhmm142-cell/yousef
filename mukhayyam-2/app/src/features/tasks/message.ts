@@ -51,29 +51,12 @@ export function taskSmsFull(t: Task, names: { type: string; zone?: string | null
   return lines.join('\n')
 }
 
-/** Longest text that still goes as 3 messages (the first holds 70 letters, a longer one is cut in parts of 67). */
-export const SMS_MAX_CHARS = 67 * 3
-
 /**
- * The order from the company's SMS credit: the whole subscriber name and every detail that fits in at most
- * 3 messages, never a link. If it is too long the details are cut first, then the place.
+ * The order from the company's SMS credit: the whole subscriber name, phone, place and every detail, never a
+ * link. It may take as many messages as it needs.
  */
 export function taskSmsCompany(t: Task, names: { type: string; zone?: string | null }): string {
-  const flag = t.priority === 'emergency' ? 'طارئ: ' : t.priority === 'urgent' ? 'مستعجل: ' : ''
-  const head = `${flag}مهمة${isSharedTask(t) ? ' مشتركة' : ''} ${t.number}: ${names.type}`
-  const who = [t.subscriberName.trim(), t.subscriberPhone].filter(Boolean).join(' ')
-  const subscriber = who ? `المشترك: ${who}` : ''
-  const where = [names.zone, t.location.trim()].filter(Boolean).join(' · ')
-  const place = where ? `المكان: ${where}` : ''
-  const details = t.details.trim()
-  const join = (xs: string[]) => xs.filter(Boolean).join('\n')
-  const full = join([head, details, subscriber, place])
-  if (full.length <= SMS_MAX_CHARS) return full
-  // Cut the details so the rest stays whole.
-  const room = SMS_MAX_CHARS - join([head, subscriber, place]).length - 1
-  if (room >= 12) return join([head, `${details.slice(0, room - 1).trimEnd()}…`, subscriber, place])
-  const noPlace = join([head, subscriber])
-  return noPlace.length <= SMS_MAX_CHARS ? noPlace : noPlace.slice(0, SMS_MAX_CHARS)
+  return taskSmsFull(t, names)
 }
 
 /** WhatsApp only opens the chat with the country code the person registered with (972 for most here). */

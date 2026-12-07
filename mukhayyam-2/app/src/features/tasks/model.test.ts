@@ -62,13 +62,13 @@ describe('full SMS from the office phone', () => {
   })
 })
 
-import { taskSmsCompany, SMS_MAX_CHARS } from './message'
+import { taskSmsCompany } from './message'
 describe('company SMS order', () => {
-  it('has the full name, no link, and never more than 3 messages', () => {
+  it('has the full name and every detail, and no link', () => {
     const t = { ...base, subscriberName: 'مروان عبد الفتاح حمدان', details: 'تفصيل '.repeat(80), linkToken: 'tok' }
     const m = taskSmsCompany(t, { type: 'فصل ووصل', zone: 'أبو عمار' })
     expect(m).toContain('مروان عبد الفتاح حمدان')
+    expect(m).toContain(t.details.trim())
     expect(m).not.toMatch(/https?:|\/t\//)
-    expect(m.length).toBeLessThanOrEqual(SMS_MAX_CHARS)
   })
 })

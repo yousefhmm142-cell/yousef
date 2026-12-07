@@ -53,7 +53,7 @@ export function useTechnicians(): Employee[] {
 }
 
 /**
- * Sends an order. WhatsApp: the full text with the «finished» link. SMS: the whole order (full subscriber name, no link) in at most 3 messages;
+ * Sends an order. WhatsApp: the full text with the «finished» link. SMS: the whole order (full subscriber name, no link), as many messages as it takes;
  * the manager's go out from the company's subscription when there is internet, anyone else's (مهند)
  * from his own phone's SMS app, as before.
  */
