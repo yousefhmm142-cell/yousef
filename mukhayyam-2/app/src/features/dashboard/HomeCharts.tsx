@@ -260,6 +260,52 @@ export function MonthRing() {
   )
 }
 
+/** The diesel tank holds 3 cubic metres. */
+const TANK_LITERS = 3000
+
+/** The tank drawn as a real vessel: a ribbed steel body, the diesel inside with a moving surface, and a 0–3 م³ scale. */
+function FuelTank({ level, liters, tone, shown }: { level: number; liters: number; tone: 'ok' | 'warn' | 'danger'; shown: boolean }) {
+  const id = useId().replace(/:/g, '')
+  const top = 34, bottom = 150, h = bottom - top
+  const y = top + h * (1 - (shown ? level : 0) / 100)
+  return (
+    <div className="hc-tank" data-tone={tone} role="img" aria-label={`الخزان: ${fmt(liters)} لتر من ${fmt(TANK_LITERS)} لتر، ${level}%`} title="سعة الخزان 3 م³ (3000 لتر)">
+      <svg viewBox="0 0 150 176" aria-hidden="true">
+        <defs>
+          <clipPath id={`${id}c`}><rect x="22" y={top} width="78" height={h} rx="14" /></clipPath>
+          <linearGradient id={`${id}f`} x1="0" y1="1" x2="0" y2="0">
+            <stop offset="0" stopColor="var(--tank-a)" /><stop offset="1" stopColor="var(--tank-b)" />
+          </linearGradient>
+          <linearGradient id={`${id}s`} x1="0" y1="0" x2="1" y2="0">
+            <stop offset="0" stopColor="#fff" stopOpacity=".55" /><stop offset=".35" stopColor="#fff" stopOpacity="0" /><stop offset="1" stopColor="#000" stopOpacity=".18" />
+          </linearGradient>
+        </defs>
+        {/* legs + cap */}
+        <rect x="32" y="150" width="8" height="18" rx="2" className="hc-tank-leg" /><rect x="82" y="150" width="8" height="18" rx="2" className="hc-tank-leg" />
+        <rect x="52" y="20" width="18" height="12" rx="4" className="hc-tank-cap" />
+        {/* body */}
+        <rect x="22" y={top} width="78" height={h} rx="14" className="hc-tank-body" />
+        <g clipPath={`url(#${id}c)`}>
+          <g className="hc-tank-liquid" style={{ transform: `translateY(${y - top}px)` }}>
+            <rect x="22" y={top} width="78" height={h + 4} fill={`url(#${id}f)`} />
+            <g transform={`translate(0 ${top})`}><g className="hc-tank-wave"><path d="M-40 0 q 15 -7 30 0 t 30 0 t 30 0 t 30 0 t 30 0 t 30 0 t 30 0 t 30 0 v 14 h -240 z" /></g></g>
+          </g>
+          <rect x="22" y={top} width="78" height={h} fill={`url(#${id}s)`} />
+          {[1, 2].map((i) => <line key={i} x1="22" x2="100" y1={top + (h * i) / 3} y2={top + (h * i) / 3} className="hc-tank-rib" />)}
+        </g>
+        <rect x="22" y={top} width="78" height={h} rx="14" className="hc-tank-edge" />
+        {/* scale in cubic metres */}
+        {[0, 1, 2, 3].map((m) => {
+          const ty = bottom - (h * m) / 3
+          return <g key={m} className="hc-tank-scale"><line x1="106" x2="116" y1={ty} y2={ty} /><text x="121" y={ty + 4} className="num">{m}</text></g>
+        })}
+        <text x="132" y="14" className="hc-tank-unit">م³</text>
+      </svg>
+      <b className="num">{level}%</b>
+    </div>
+  )
+}
+
 /** The diesel in hand: how long it lasts, by when to order, the last delivery. */
 export function FuelCard() {
   const reports = useSentReports()
@@ -273,27 +319,19 @@ export function FuelCard() {
     const lastIn = reports!.find((r) => reportTotals(r).received > 0)
     const month = todayISO().slice(0, 7)
     const monthIn = reports!.filter((r) => r.reportDate.startsWith(month)).reduce((a, r) => a + reportTotals(r).received, 0)
-    // «full» = the most diesel held on one day in the last 60 reports (opening + received)
-    const held = reports!.slice(0, 60).map((r) => r.fuel.reduce((a, l) => a + (l.totalQty ?? (l.openingBalance ?? 0) + (l.receivedQty ?? 0)), 0))
-    const full = Math.max(1, ...held)
-    return { latest, outlook, forecast, lastIn, monthIn, full }
+    return { latest, outlook, forecast, lastIn, monthIn }
   }, [reports])
   if (!reports) return null
   if (!f || f.outlook.days === null) return null
   const days = f.outlook.days
   const tone = days < 3 ? 'danger' : days < 7 ? 'warn' : 'ok'
-  const level = Math.max(0, Math.min(100, Math.round((f.outlook.remaining / f.full) * 100)))
-  const fill = Math.max(5, level)
+  const level = Math.max(0, Math.min(100, Math.round((f.outlook.remaining / TANK_LITERS) * 100)))
   const today = todayISO()
   const span = f.forecast ? Math.max(1, (Date.parse(f.forecast.runOutDate) - Date.parse(today)) / 86_400_000) : null
   const orderAt = f.forecast && span ? Math.max(0, Math.min(100, ((Date.parse(f.forecast.orderBy) - Date.parse(today)) / 86_400_000 / span) * 100)) : null
   return (
     <article className="hc-card hc-fuel">
-      <div className="hc-tank" data-tone={tone} title="من أكثر كمية كانت بالخزان آخر شهرين">
-        <i style={{ height: shown ? `${fill}%` : 0 }} />
-        <span className="hc-tank-marks" aria-hidden="true"><s /><s /><s /></span>
-        <b className="num">{level}%</b>
-      </div>
+      <FuelTank level={level} liters={f.outlook.remaining} tone={tone} shown={shown} />
       <div className="hc-lead">
         <small>السولار · الرصيد المتبقي {f.latest.reportDate !== today && <>({dayName(f.latest.reportDate)})</>}</small>
         <b className="num">{fmt(f.outlook.remaining)}<em>لتر</em></b>
