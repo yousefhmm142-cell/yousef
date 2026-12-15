@@ -9,6 +9,7 @@ import { useNow } from '../../lib/useNow'
 import { formatAmount } from '../../lib/numbers'
 import { readingsAverage, type Loads, type LoadUnit } from './loads'
 import { Dialog } from '../../ui/Dialog'
+import { RangeFilter } from './RangeFilter'
 import { Button, Pill } from '../../ui/primitives'
 import { useToast } from '../../ui/Toast'
 import { type SaveState } from './useDraft'
@@ -445,6 +446,9 @@ export function SheetHistory({ title, items, todayMissing, todayLabel, todayHref
   emptyText: string
 }) {
   const today = todayISO()
+  const [from, setFrom] = useState<ISODate | ''>('')
+  const [to, setTo] = useState<ISODate | ''>('')
+  const shown = items?.filter((it) => (!from || it.date >= from) && (!to || it.date <= to))
   return (
     <div className="history">
       <header className="ph">
@@ -461,13 +465,17 @@ export function SheetHistory({ title, items, todayMissing, todayLabel, todayHref
         </Link>
       )}
       {chart}
-      {!items ? (
+      {items && items.length > 0 && <RangeFilter from={from} to={to} onChange={(f, t) => { setFrom(f); setTo(t) }} />}
+      {items && items.length > 0 && (from || to) && <p className="muted num">{shown!.length} من {items.length} يوم ضمن الفترة</p>}
+      {!items || !shown ? (
         <Skeleton kind="list" />
       ) : items.length === 0 ? (
         <div className="empty card"><EmptyArt kind="clipboard" /><h3>لا شيء بعد</h3><p>{emptyText}</p></div>
+      ) : shown.length === 0 ? (
+        <div className="empty card"><EmptyArt kind="clipboard" /><h3>ما في أيام بهالفترة</h3><p>غيّر التاريخ أو امسح الفترة لتشوف كل الأيام.</p></div>
       ) : (
         <ul className="history-list">
-          {items.map((it) => (
+          {shown.map((it) => (
             <li key={it.id}>
               <Link to={it.href} className="history-item card">
                 <span className="history-day">

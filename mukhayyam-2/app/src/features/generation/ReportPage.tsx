@@ -8,6 +8,7 @@ import { addDays, describeDay, isISODate, type ISODate } from '../../lib/dates'
 import { setViewDay, useToday, useViewDay } from '../../lib/viewDay'
 import { useDocumentTitle } from '../../lib/useDocumentTitle'
 import { isManagerRole } from '../../types'
+import { PeriodLink } from '../sheets/RangeFilter'
 import { BackButton, DateNav, NoSheet, StatusBar } from '../sheets/ui'
 import { isEditableStatus } from '../sheets/workflow'
 import { PrintSheet } from './PrintSheet'
@@ -55,6 +56,7 @@ function ReportForDay({ date }: { date: ISODate }) {
           <DateNav date={date} onChange={(d) => navigate(`/generation/${d}`)} />
         </div>
       </header>
+      {isManagerRole(employee.role) && <PeriodLink noun="التوليد" />}
 
       {report === undefined || !ctx.ready ? (
         <Skeleton kind="cards" />

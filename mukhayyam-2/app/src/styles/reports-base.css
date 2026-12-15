@@ -76,3 +76,12 @@
 .trend-bar[data-today] { fill: var(--brand-hi); opacity: 1; }
 .trend-top { position: absolute; transform: translateX(-50%); font-size: var(--fs-xs); font-weight: 800; color: var(--ink-2); pointer-events: none; white-space: nowrap; }
 .history .trend, .personal-page .trend { margin-bottom: 14px; }
+
+/* ---------- «From date … to date» ---------- */
+.range-filter { display: grid; gap: 10px; padding: 14px 16px; }
+.range-row { display: flex; flex-wrap: wrap; align-items: end; gap: 10px 14px; }
+.range-row .field { min-width: 150px; flex: 1 1 150px; max-width: 220px; }
+.range-ico { display: grid; place-items: center; width: 38px; height: 38px; border-radius: 12px; background: var(--brand-soft); color: var(--brand-text); }
+.range-chips { display: flex; flex-wrap: wrap; gap: 8px; }
+.range-text { margin: 0; color: var(--ink-2); font-size: 0.9375rem; }
+.range-text b { color: var(--brand-text); }
