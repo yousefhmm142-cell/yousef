@@ -2,7 +2,7 @@ import { useLiveQuery } from 'dexie-react-hooks'
 import { isDemo } from '../../config'
 import { ensureDemoData } from '../../data/demo'
 import { db } from '../../data/db'
-import { flushActions, getActions, onActionsSent, runOrQueue } from '../../data/actions'
+import { flushActions, getActions, onActionsSent, runOrQueue, takeSentRow } from '../../data/actions'
 import { getSupabase } from '../../data/supabase'
 import { todayISO } from '../../lib/dates'
 import { composeDetails } from '../seals/model'
@@ -17,6 +17,7 @@ import type { Channel, NewTask, Task, TaskPriority, TaskStatus, TaskType } from 
 
 interface TaskRow {
   id: string
+  updated_at?: string
   number: number
   task_type_id: number
   assignee_id: string | null
@@ -92,29 +93,44 @@ export function useTaskTypes(): TaskType[] | undefined {
   return useLiveQuery(async () => (await db.taskTypes.toArray()).sort(bySortOrder), [])
 }
 
-/** Brings the open tasks and the last 120 days from the server (enough for monthly reports). */
-export async function refreshTasks(): Promise<boolean> {
+/**
+ * Brings the open tasks and the last 120 days from the server (enough for monthly reports). The first look (and
+ * one every 10 minutes, which also drops what left the window) reads everything; in between only the tasks that
+ * changed since the last look are fetched, so a refresh after every action or every 10 seconds stays small.
+ */
+let lastSeen: string | null = null
+let lastFull = 0
+const FULL_EVERY_MS = 10 * 60_000
+export async function refreshTasks(opts: { full?: boolean } = {}): Promise<boolean> {
   if (isDemo) return true
   const sb = getSupabase()
   if (!sb || !navigator.onLine) return false
   // What was written without internet goes up first; anything still waiting stays on screen.
   await flushActions()
   const waiting = new Set((await getActions()).filter((a) => (a.table === 'tasks' || a.table === 'task_complete_seals')).map((a) => String(a.row?.id ?? a.rowId)))
+  const full = opts.full === true || !lastSeen || Date.now() - lastFull > FULL_EVERY_MS
   const since = new Date(Date.now() - 120 * 86_400_000).toISOString()
   const raw:TaskRow[]=[]
   for(let offset=0;;offset+=1000) {
-    const {data,error}=await sb.from('tasks').select('*').or(`status.not.in.(done,cancelled),created_at.gte.${since}`).order('number',{ascending:false}).order('id').range(offset,offset+999)
+    let q = sb.from('tasks').select('*')
+    q = full ? q.or(`status.not.in.(done,cancelled),created_at.gte.${since}`).order('number',{ascending:false}).order('id') : q.gte('updated_at', lastSeen!).order('updated_at',{ascending:true}).order('id')
+    const {data,error}=await q.range(offset,offset+999)
     if(error || !data)return false
     raw.push(...data as TaskRow[])
     if(data.length<1000)break
   }
   const rows=[...new Map(raw.map(row=>[row.id,taskFromRow(row)])).values()]
+  const newest = raw.reduce<string | null>((m, r) => (r.updated_at && (!m || r.updated_at > m) ? r.updated_at : m), null)
   await db.transaction('rw', db.tasks, async () => {
-    const keep = new Set(rows.map((r) => r.id))
-    const old = await db.tasks.toArray()
-    await db.tasks.bulkDelete(old.filter((t) => !keep.has(t.id) && !waiting.has(t.id)).map((t) => t.id))
+    if (full) {
+      const keep = new Set(rows.map((r) => r.id))
+      const old = await db.tasks.toArray()
+      await db.tasks.bulkDelete(old.filter((t) => !keep.has(t.id) && !waiting.has(t.id)).map((t) => t.id))
+    }
     await db.tasks.bulkPut(rows.filter((r) => !waiting.has(r.id)))
   })
+  if (full) { lastFull = Date.now(); lastSeen = newest ?? new Date(Date.now() - 60_000).toISOString() }
+  else if (newest) lastSeen = newest
   return true
 }
 
@@ -265,7 +281,10 @@ export async function markDone(task: Task): Promise<void> {
 
 onActionsSent(refreshTasks)
 
-async function reload(id: string) {
+/** Reads one task again: from the answer the server already gave to the write, or with one small request. */
+export async function reload(id: string) {
+  const sent = takeSentRow('tasks', id)
+  if (sent) { await db.tasks.put(taskFromRow(sent as unknown as TaskRow)); return }
   const sb = getSupabase()
   if (!sb) return
   const { data } = await sb.from('tasks').select('*').eq('id', id).maybeSingle()
@@ -368,7 +387,7 @@ export async function sendSharedTaskSms(task: Task, request: string): Promise<{s
   if((await getActions()).some(a=>a.table==='tasks' && String(a.row?.id??a.rowId)===task.id)) throw new SheetStateError('task_waiting_sync')
   const {data,error,status}=await online().rpc('task_send_shared_sms',{p_task:task.id,p_request:request,p_members:task.assigneeIds ?? (task.assigneeId ? [task.assigneeId] : [])})
   check(error,status)
-  await refreshTasks().catch(()=>false)
+  await reload(task.id).catch(()=>false)
   return data
 }
 

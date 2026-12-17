@@ -33,7 +33,7 @@ type Channel,
 type Task,
 type TaskPriority
 } from './model'
-import { assignFromPreparation,assignTask,cancelTask,createTask,recordSent,refreshTasks,useTasks,useTaskTypes } from './repo'
+import { assignFromPreparation,assignTask,cancelTask,createTask,recordSent,reload,useTasks,useTaskTypes } from './repo'
 import { SubscriberHistoryNote } from './SubscriberHistoryNote'
 import { PLACES,placeFor } from './places'
 export const errorText: Record<string, string> = {
@@ -62,7 +62,7 @@ async function sendOrder(task: Task, channel: Channel, tech: Employee & { phone:
   if (channel === 'sms' && company && navigator.onLine) {
     const r = await sendCompanySms([phone], taskSmsCompany(task, names), task.id)
     if (!r.sent) throw new SmsError(`ما انبعتت الرسالة: ${smsError(r.failed[0]?.code ?? '')}`)
-    await refreshTasks()
+    await reload(task.id).catch(() => undefined)
     return 'company'
   }
   // From a phone (مهند): the full order, even if it takes two messages, so the whole name shows.

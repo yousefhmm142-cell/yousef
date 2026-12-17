@@ -1,4 +1,5 @@
 import { CalendarClock } from 'lucide-react'
+import { Link } from 'react-router'
 import { describeDay } from '../../lib/dates'
 import { Pill, type Tone } from '../../ui/primitives'
 import { everyText, leftText, maintenanceSchedule, type DueState } from './maintenance'
@@ -25,6 +26,7 @@ export function MaintenanceCard({ report, history, generators, settings }: { rep
         <span className="ico-round"><CalendarClock size={16} /></span>
         <h2>جدول الصيانة</h2>
         <span className="meta">{due ? `${due} حان موعدها` : soon ? `${soon} قرّبت` : 'كله بموعده'}</span>
+        <Link to="/generation/maintenance" className="btn">سجل الصيانة الكامل</Link>
       </div>
       <div className="mp-grid">
         {rows.map(({ g, items }) => (

@@ -86,7 +86,7 @@ export function TasksPage() {
   }, [printAsked, canViewStatement, navigate, setParams])
   const all = tasks ?? []
   // A call written down, waiting for a technician: shown on its own, above everything.
-  const prepared = all.filter((t) => !t.assigneeId && isOpen(t)).sort((a, b) => a.createdAt.localeCompare(b.createdAt))
+  const prepared = all.filter((t) => !t.assigneeId && isOpen(t)).sort((a, b) => b.createdAt.localeCompare(a.createdAt))
   const open = all.filter((t) => isOpen(t) && !!t.assigneeId)
   const doneOnDay = dayTasksState.rows.filter((t) => t.status === 'done' && t.completedAt && toISODate(new Date(t.completedAt)) === day)
   const late = open.filter((t) => isOverdue(t, now))

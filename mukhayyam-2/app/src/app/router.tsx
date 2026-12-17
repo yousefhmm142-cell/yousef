@@ -8,6 +8,7 @@ import { SheetPage } from '../features/distribution/SheetPage'
 import { EntryPage } from '../features/generation/EntryPage'
 import { HistoryPage } from '../features/generation/HistoryPage'
 import { ReportPage } from '../features/generation/ReportPage'
+import { MaintenanceLogPage } from '../features/generation/MaintenanceLogPage'
 import { Account } from '../pages/Account'
 import { More } from '../pages/More'
 import { Home } from '../pages/Home'
@@ -77,6 +78,7 @@ export const router = createBrowserRouter([
         children: [
           { index: true, element: <Home /> },
           { path: 'generation', element: <PageGate page="generation" roles={site}><GenerationIndex /></PageGate> },
+          { path: 'generation/maintenance', element: <PageGate page="generation" roles={site}><MaintenanceLogPage /></PageGate> },
           { path: 'generation/:date', element: <PageGate page="generation" roles={site}><ReportPage /></PageGate> },
           { path: 'entry/:date', element: <FillGate page="generation"><EntryPage /></FillGate> },
           { path: 'distribution', element: <PageGate page="distribution" roles={site}><DistributionIndex /></PageGate> },

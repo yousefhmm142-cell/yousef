@@ -85,3 +85,20 @@
 .range-chips { display: flex; flex-wrap: wrap; gap: 8px; }
 .range-text { margin: 0; color: var(--ink-2); font-size: 0.9375rem; }
 .range-text b { color: var(--brand-text); }
+
+/* ---------- Maintenance log ---------- */
+.ml-filters { display: grid; gap: 10px; padding: 14px 16px; }
+.ml-row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.ml-row > b { min-width: 64px; color: var(--ink-2); font-size: 0.875rem; }
+.ml-gen { display: grid; gap: 8px; }
+.ml-timeline { list-style: none; margin: 0; padding: 0; display: grid; gap: 0; position: relative; }
+.ml-timeline li { position: relative; display: grid; grid-template-columns: 150px minmax(0, 1fr); gap: 14px; padding: 12px 22px 14px 0; border-bottom: 1px dashed var(--line); }
+.ml-timeline li:last-child { border-bottom: 0; }
+.ml-timeline li > i { position: absolute; inset-inline-start: 0; top: 18px; width: 10px; height: 10px; border-radius: 50%; background: var(--brand); box-shadow: 0 0 0 4px var(--brand-soft); }
+.ml-timeline li { padding-inline-start: 24px; padding-inline-end: 0; }
+.ml-when { display: grid; gap: 2px; align-content: start; }
+.ml-when span { color: var(--muted); font-size: 0.8125rem; }
+.ml-what { display: grid; gap: 4px; min-width: 0; }
+.ml-what p { margin: 0; color: var(--ink-2); }
+@media (max-width: 640px) { .ml-timeline li { grid-template-columns: 1fr; gap: 4px; } }
+@media print { .maint-log .ml-filters, .maint-log .range-filter, .maint-log .ph-actions { display: none; } .ml-gen { break-inside: avoid; } }

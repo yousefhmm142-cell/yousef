@@ -35,6 +35,15 @@ const say = (text: string, tone: 'ok' | 'danger' = 'ok') => window.dispatchEvent
 const refreshers = new Set<() => unknown>()
 export const onActionsSent = (f: () => unknown) => { refreshers.add(f); return () => void refreshers.delete(f) }
 
+// The row the server sent back for a write to `tasks`, kept for a moment so the page does not ask for it again.
+const sentRows = new Map<string, Record<string, unknown>>()
+export const takeSentRow = (table: string, id: string) => {
+  const key = `${table}:${id}`
+  const row = sentRows.get(key)
+  sentRows.delete(key)
+  return row
+}
+
 type Outcome = 'done' | 'offline' | 'refused'
 async function send(a: Action, ms = LIMIT_MS): Promise<Outcome> {
   const sb = getSupabase()
@@ -46,9 +55,13 @@ async function send(a: Action, ms = LIMIT_MS): Promise<Outcome> {
   }
   const t = sb.from(a.table)
   const q = a.op === 'insert' ? t.insert(a.row!) : a.op === 'update' ? t.update(a.row!).eq('id', a.rowId!) : t.delete().eq('id', a.rowId!)
-  const res = await q.select('id').abortSignal(AbortSignal.timeout(ms))
+  const res = await q.select(a.table === 'tasks' ? '*' : 'id').abortSignal(AbortSignal.timeout(ms))
   // RLS can hide an update target without returning an error. Keep the refused intent.
-  if (!res.error) return a.op === 'update' && !res.data?.length ? 'refused' : 'done'
+  if (!res.error) {
+    const first = (res.data as unknown as Array<Record<string, unknown>> | null)?.[0]
+    if (a.table === 'tasks' && first && typeof first.id === 'string') { if (sentRows.size > 20) sentRows.clear(); sentRows.set(`tasks:${first.id}`, first) }
+    return a.op === 'update' && !res.data?.length ? 'refused' : 'done'
+  }
   if (res.status === 0 || !res.error.code) return 'offline'
   // Already there (sent before, the answer got lost on the way): nothing more to do.
   if (res.error.code === '23505' && a.op === 'insert' && a.row?.id) {
