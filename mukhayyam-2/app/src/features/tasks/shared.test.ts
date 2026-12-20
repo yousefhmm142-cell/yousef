@@ -90,5 +90,5 @@ it('collects unknown work under one short column without dropping work without s
  const r=dailyWork([task({completedWork:'شغل خاص 1',usedSeals:[]}),task({id:'other',completedWork:'شغل مختلف 2',usedSeals:[]})],[],types)
  expect(r.tasks).toHaveLength(2)
  expect(r.tasks.every(t=>t.usedSeals?.length===0)).toBe(true)
- expect(r.types.filter(t=>r.tasks.some(x=>x.typeId===t.id)).map(t=>t.name)).toEqual(['أعمال أخرى'])
+ expect(r.types.filter(t=>r.tasks.some(x=>x.typeId===t.id)).map(t=>t.name)).toEqual(['صيانات عامة'])
 })

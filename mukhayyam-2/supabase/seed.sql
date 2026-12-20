@@ -32,8 +32,6 @@ insert into public.task_types (name, sort_order, is_active) values
   ('صيانات عامة', 10, true),
   ('إضافة مشترك', 11, false),
   ('إعادة شبك', 12, true),
-  ('فك ساعة فحص', 13, true),
-  ('تركيب ساعة فحص', 14, true),
   ('فصل خط', 15, true),
   ('تغذية طبلون', 16, false),
   ('رفع قدرة', 5, true),

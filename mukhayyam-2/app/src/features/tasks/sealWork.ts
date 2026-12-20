@@ -9,7 +9,7 @@ import type { Task, TaskType } from './model'
 
 /** The words a job starts with; whatever follows is the subscriber (longest first, so «فك ساعة فحص» wins over «فك ساعة»). */
 const WORK_STARTS = [
-  'فك ساعة فحص', 'تركيب ساعة فحص', 'فك ساعة', 'تركيب ساعة', 'تبديل ساعة', 'فصل خدمة', 'فصل خط', 'فصل', 'إعادة خدمة', 'إعادة شبك', 'إعادة', 'اعادة',
+  'فحص ساعة', 'فك ساعة فحص', 'تركيب ساعة فحص', 'فك ساعة', 'تركيب ساعة', 'تبديل ساعة', 'فصل خدمة', 'فصل خط', 'فصل', 'إعادة خدمة', 'إعادة شبك', 'إعادة', 'اعادة',
   'إضافة مشترك', 'اضافة مشترك', 'تركيب اشتراك', 'نقل مشترك', 'رفع قدرة', 'تنزيل قدرة', 'تغذية طبلون', 'شد كابل', 'تفتيش', 'صيانة كابل', 'شبك غاطس', 'فصل غاطس',
 ].sort((a, b) => b.length - a.length)
 
@@ -107,9 +107,9 @@ function workTypes(types:TaskType[]) {
  const all=[...types]
  // Only short, known work names become columns. Numbers, subscribers and notes stay in details.
  const resolve=(name:string)=>{
-  const label=name.trim()
+  const label=name.trim().replace(/^(?:فك|تركيب)\s+ساعة\s+فحص/,'فحص ساعة')
   const known=[...all.map(t=>t.name),...WORK_CHOICES].sort((a,b)=>b.length-a.length)
-  const canonical=known.find(w=>norm(label)===norm(w) || (w!=='صيانة' && w!=='صيانات عامة' && norm(label).startsWith(norm(w)+' '))) ?? 'أعمال أخرى'
+  const canonical=known.find(w=>norm(label)===norm(w) || (w!=='صيانة' && w!=='صيانات عامة' && norm(label).startsWith(norm(w)+' '))) ?? 'صيانات عامة'
   const hit=all.find(t=>norm(t.name)===norm(canonical));if(hit)return hit.id
   let id=-2;while(all.some(t=>t.id===id))id--
   all.push({id,name:canonical,isActive:true,sortOrder:9999});return id

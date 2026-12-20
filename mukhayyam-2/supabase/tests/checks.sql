@@ -62,7 +62,7 @@ from (values ('مسؤول النظام', 'admin', '0590000001', true),
              ('موظف إداري', 'staff', '0590000007', true)) v (n, r, p, t);
 
 select test.ok((select count(*) from public.employees where auth_user_id is not null) = 7, 'seven test logins exist');
-select test.ok((select count(*) from public.zones) = 6 and (select count(*)=23 and count(*) filter(where is_active)=19 from public.task_types), 'seed: 6 zones and 23 task types, including four retired historical choices');
+select test.ok((select count(*) from public.zones) = 6 and (select count(*)=21 and count(*) filter(where is_active)=17 from public.task_types), 'seed: 6 zones and 21 task types, including four retired historical choices');
 
 -- ---------- Generation report ----------
 select test.login('مشغّل الموقع'); set role authenticated;
