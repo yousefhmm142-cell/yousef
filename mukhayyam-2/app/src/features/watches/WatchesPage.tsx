@@ -204,8 +204,7 @@ function TestDialog({ watch, onClose }: { watch: WatchIntake; onClose(): void })
 
   async function save() {
     if (busy) return
-    if (b === null || a === null) return setError('اكتب القراءة قبل والقراءة بعد.')
-    if (Number.isNaN(b) || Number.isNaN(a) || b < 0 || a < 0) return setError('القراءة رقم صحيح أو عشري.')
+    if ((b !== null && (Number.isNaN(b) || b < 0)) || (a !== null && (Number.isNaN(a) || a < 0))) return setError('القراءة رقم صحيح أو عشري.')
     setBusy(true); setError(null)
     try {
       await updateWatch(watch, { readingBefore: b, readingAfter: a, testNotes: notes, status: watch.status === 'delivered' ? 'delivered' : 'tested' })
@@ -224,10 +223,11 @@ function TestDialog({ watch, onClose }: { watch: WatchIntake; onClose(): void })
             <MeterArt reading={a !== null && !Number.isNaN(a) ? after : null} size={120} />
           </div>
           <div className="two-col">
-            <label className="field"><span className="label">القراءة قبل</span><input className="input big ltr num" inputMode="decimal" autoFocus value={before} onChange={(e) => setBefore(e.target.value)} /></label>
-            <label className="field"><span className="label">القراءة بعد</span><input className="input big ltr num" inputMode="decimal" value={after} onChange={(e) => setAfter(e.target.value)} /></label>
+            <label className="field"><span className="label">القراءة قبل <small className="muted">· اختياري</small></span><input className="input big ltr num" inputMode="decimal" autoFocus value={before} onChange={(e) => setBefore(e.target.value)} /></label>
+            <label className="field"><span className="label">القراءة بعد <small className="muted">· اختياري</small></span><input className="input big ltr num" inputMode="decimal" value={after} onChange={(e) => setAfter(e.target.value)} /></label>
           </div>
           {b !== null && a !== null && !Number.isNaN(b) && !Number.isNaN(a) && <p className="field-hint">الفرق: <b className="num">{Math.round((a - b) * 1000) / 1000}</b></p>}
+          <p className="field-hint">لو القراءة مش معك هلق احفظ بدونها، وارجع أكملها من «تعديل نتيجة الفحص» لما توصلك.</p>
           <input className="input" aria-label="ملاحظات الفحص" value={notes} onChange={(e) => setNotes(e.target.value)} placeholder="ملاحظات الفحص (اختياري)" />
         </div>
         {error && <p className="field-error" role="alert">{error}</p>}
