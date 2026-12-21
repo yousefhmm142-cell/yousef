@@ -27,3 +27,4 @@
 .watch-test-meters{display:flex;justify-content:center;gap:24px;margin-bottom:6px}
 @media (max-width:600px){.watch-hero{flex-direction:column;align-items:flex-start;gap:4px}}
 .watch-sub{font-size:.78rem;display:block;margin-top:2px}
+.watch-dialog-meter{display:flex;justify-content:center;margin-bottom:-6px}

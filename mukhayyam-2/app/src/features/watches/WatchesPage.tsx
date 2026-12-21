@@ -43,7 +43,6 @@ export function WatchesPage() {
     () => sortWatches(all.filter((w) => (filter === 'all' ? true : filter === 'open' ? !isClosed(w) : w.status === filter) && matchesWatch(w, q))),
     [all, filter, q],
   )
-  const lastReading = all.find((w) => w.readingAfter !== null)?.readingAfter ?? null
   const byId = (id: string | null) => (id ? all.find((w) => w.id === id) ?? null : null)
   const editW = byId(editing)
   const testW = byId(testing)
@@ -65,11 +64,6 @@ export function WatchesPage() {
           <Button variant="primary" size="lg" icon={<Plus size={18} />} onClick={() => setAdding(true)}>استلام ساعة</Button>
         </div>
       </header>
-
-      <div className="watch-hero">
-        <MeterArt reading={lastReading} size={190} />
-        <p className="muted">{lastReading === null ? 'آخر قراءة بعد الفحص بتظهر هون.' : <>آخر قراءة بعد فحص: <b className="num">{lastReading}</b></>}</p>
-      </div>
 
       <div className="watch-tiles" role="group" aria-label="حالة الساعات">
         {(['received', 'testing', 'tested', 'installed', 'delivered'] as const).map((s) => (
@@ -172,6 +166,7 @@ function WatchFormDialog({ watch, onClose }: { watch?: WatchIntake; onClose(): v
     <Dialog open onClose={onClose} title={watch ? 'تعديل بيانات الساعة' : 'استلام ساعة'} subtitle={watch ? undefined : 'بيتسجل اليوم والتاريخ والوقت واسمك تلقائياً.'} icon={<Watch size={20} />}
       footer={<><Button variant="ghost" onClick={onClose}>إلغاء</Button><Button variant="primary" busy={busy} icon={<CheckCheck size={17} />} onClick={() => void save()}>{watch ? 'حفظ التعديل' : 'تسجيل الاستلام'}</Button></>}>
       <div className="form-grid" onKeyDown={(e) => { if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) void save() }}>
+        <div className="watch-dialog-meter"><MeterArt reading={null} size={150} /></div>
         <div className="form-card">
           <SubscriberField label="اسم الزبون" value={name} placeholder="اكتب اسمين وبتطلع بياناته من المشتركين" onChange={(v) => { setName(v); setArea(''); setBoard('') }} onPick={(x) => { setPhone(x.p ?? ''); setArea(x.a ?? ''); setBoard(x.b ?? '') }} />
           {(area || board) && <small className="watch-sub muted">{[area, board && `طبلون ${board}`].filter(Boolean).join(' · ')}</small>}
