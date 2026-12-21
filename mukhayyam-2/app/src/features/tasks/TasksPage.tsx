@@ -5,7 +5,7 @@ import { EmptyArt } from '../../ui/fx/EmptyArt'
 import { CountUp } from '../../ui/fx/CountUp'
 import { Skeleton } from '../../ui/fx/Skeleton'
 import { useLiveQuery } from 'dexie-react-hooks'
-import { Undo2,ArrowRightLeft,Search,X,AlarmClock,CalendarClock,CalendarDays,CheckCheck,ChevronLeft,ChevronRight,ListChecks,MapPin,Phone,PhoneIncoming,Plus,Printer,ScrollText,UserRound } from 'lucide-react'
+import { Pencil,Undo2,ArrowRightLeft,Search,X,AlarmClock,CalendarClock,CalendarDays,CheckCheck,ChevronLeft,ChevronRight,ListChecks,MapPin,Phone,PhoneIncoming,Plus,Printer,ScrollText,UserRound } from 'lucide-react'
 import { dailyWork,useSealWork } from './sealWork'
 import { fold } from './subscribers'
 import { useEffect,useMemo,useState } from 'react'
@@ -34,7 +34,7 @@ priorityInfo,taskStatusInfo,type Task
 } from './model'
 import { returnTaskToWaiting,refreshTasks,useTasks,useTaskTypes } from './repo'
 import { useTechnicians, GiveDialog, ReassignTaskDialog, NewTaskDialog, TaskDialog } from './TaskDialogs'
-import { PrepareDialog,SubscribersButton } from './PrepareDialog'
+import { EditPreparedDialog,PrepareDialog,SubscribersButton } from './PrepareDialog'
 
 type View = 'waiting' | 'open' | 'late' | 'today' | 'all'
 
@@ -64,6 +64,7 @@ export function TasksPage() {
   const [creating, setCreating] = useState(() => new URLSearchParams(location.search).get('new') === '1')
   const [preparing, setPreparing] = useState(false)
   const [giving, setGiving] = useState<string | null>(null)
+  const [editing, setEditing] = useState<string | null>(null)
   const [reassigning, setReassigning] = useState<string | null>(null)
   const [openId, setOpenId] = useState<string | null>(() => new URLSearchParams(location.search).get('open'))
 
@@ -206,7 +207,10 @@ export function TasksPage() {
                     <small className="muted num">{(() => { const m = Math.round((now.getTime() - Date.parse(t.createdAt)) / 60000); return m < 1 ? 'الآن' : `من ${durationText(m)}` })()}</small>
                   </span>
                 </span>
-                <Button variant="primary" onClick={() => setGiving(t.id)}>أعطيها لفني</Button>
+                <span className="prep-actions">
+                  <button type="button" className="icon-btn" aria-label="تعديل المهمة" title="تعديل" onClick={() => setEditing(t.id)}><Pencil size={17} /></button>
+                  <Button variant="primary" onClick={() => setGiving(t.id)}>أعطيها لفني</Button>
+                </span>
               </li>
             ))}
           </ul>
@@ -288,6 +292,7 @@ export function TasksPage() {
       {dayTasksState.error && <p className="banner warn" role="status">{dayTasksState.error}</p>}
 
       {completing && <CompleteTaskDialog task={completing} workName={typeName(completing.typeId)} onClose={()=>setCompleting(null)} />}
+      {editing && prepared.find((x) => x.id === editing) && <EditPreparedDialog key={editing} task={prepared.find((x) => x.id === editing)!} onClose={() => setEditing(null)} />}
       {preparing && <PrepareDialog onClose={() => setPreparing(false)} />}
       {reassigningTask && <ReassignTaskDialog key={reassigningTask.id} task={reassigningTask} technicians={technicians} onClose={()=>setReassigning(null)} />}
       {givingTask && <GiveDialog task={givingTask} technicians={technicians} typeName={typeName} zoneName={zoneName} onClose={() => setGiving(null)} />}

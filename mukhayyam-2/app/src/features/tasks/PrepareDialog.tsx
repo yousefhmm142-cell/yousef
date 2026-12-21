@@ -1,5 +1,5 @@
 import { AreaTaskFields, isAreaTask, toggleTaskType } from './AreaTaskFields'
-import { CheckCheck,PhoneIncoming,UserRound,XCircle } from 'lucide-react'
+import { CheckCheck,PhoneIncoming,Pencil,UserRound,XCircle } from 'lucide-react'
 import { importSubscribers,readSubscribersFile,searchSubscribers,useSubscribers,type Subscriber } from './subscribers'
 import { useMemo,useRef,useState } from 'react'
 import { useEmployee } from '../../auth/AuthProvider'
@@ -8,7 +8,8 @@ import { Dialog } from '../../ui/Dialog'
 import { Chip } from '../../ui/form'
 import { Button } from '../../ui/primitives'
 import { useToast } from '../../ui/Toast'
-import { createTask,useTasks,useTaskTypes } from './repo'
+import { createTask,updatePreparedTask,useTasks,useTaskTypes } from './repo'
+import type { Task } from './model'
 import { typicalMinutes } from './model'
 import { SubscriberHistoryNote } from './SubscriberHistoryNote'
 import { errText } from './TaskDialogs'
@@ -179,6 +180,50 @@ export function PrepareDialog({ onClose }: { onClose(): void }) {
           </div>
         </div>
         </>}
+        {error && <p className="field-error" role="alert">{error}</p>}
+      </div>
+    </Dialog>
+  )
+}
+
+/** Fixes a prepared task: what was asked, who, the phone and the place. */
+export function EditPreparedDialog({ task, onClose }: { task: Task; onClose(): void }) {
+  const toast = useToast()
+  const types = useTaskTypes()
+  const [typeId, setTypeId] = useState(task.typeId)
+  const [details, setDetails] = useState(task.details)
+  const [name, setName] = useState(task.subscriberName)
+  const [phone, setPhone] = useState(task.subscriberPhone ?? '')
+  const [location, setLocation] = useState(task.location)
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState<string | null>(null)
+  const list = useMemo(() => (types ?? []).filter((t) => t.isActive || t.id === task.typeId), [types, task.typeId])
+  async function save() {
+    if (busy) return
+    if (phone && !isValidPhone(phone)) return setError('رقم الجوال 10 خانات ويبدأ بـ 059 أو 056.')
+    setBusy(true); setError(null)
+    try {
+      await updatePreparedTask(task, { typeId, details, subscriberName: name, subscriberPhone: phone || null, location })
+      toast(`تم تعديل المهمة ${task.number || ''}`.trim())
+      onClose()
+    } catch (e) { setError(errText(e)); setBusy(false) }
+  }
+  return (
+    <Dialog open onClose={onClose} title="تعديل المهمة" subtitle="عدّل البيانات وهي لسا بانتظار فني." icon={<Pencil size={20} />}
+      footer={<><Button variant="ghost" onClick={onClose}>إلغاء</Button><Button variant="primary" busy={busy} icon={<CheckCheck size={17} />} onClick={() => void save()}>حفظ التعديل</Button></>}>
+      <div className="form-grid" onKeyDown={(e) => { if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) void save() }}>
+        <div className="form-card">
+          <span className="form-card-title">المطلوب</span>
+          <div className="chips">{list.map((t) => <Chip key={t.id} pressed={typeId === t.id} onClick={() => setTypeId(t.id)}>{t.name}</Chip>)}</div>
+          <input className="input" aria-label="التفاصيل" value={details} onChange={(e) => setDetails(e.target.value)} placeholder="التفاصيل" />
+        </div>
+        <div className="form-card">
+          <label className="field"><span className="label">اسم المشترك</span><input className="input" value={name} onChange={(e) => setName(e.target.value)} /></label>
+          <div className="two-col">
+            <label className="field"><span className="label">رقم الجوال</span><input className="input ltr num" type="tel" inputMode="tel" placeholder="059 000 0000" value={formatPhone(phone)} onChange={(e) => setPhone(normalizePhone(e.target.value))} /></label>
+            <label className="field"><span className="label">المكان</span><input className="input" value={location} onChange={(e) => setLocation(e.target.value)} /></label>
+          </div>
+        </div>
         {error && <p className="field-error" role="alert">{error}</p>}
       </div>
     </Dialog>

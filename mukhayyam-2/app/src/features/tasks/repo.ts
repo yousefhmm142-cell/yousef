@@ -239,6 +239,21 @@ export async function returnTaskToWaiting(task: Task): Promise<void> {
   if (how === 'sent') await reload(task.id)
 }
 
+/** The office corrects a prepared task (still without a technician) instead of cancelling it and typing it again. */
+export async function updatePreparedTask(task: Task, patch: { typeId: number; details: string; subscriberName: string; subscriberPhone: string | null; location: string }): Promise<void> {
+  const local = () => db.tasks.update(task.id, patch).then(() => undefined)
+  if (isDemo) { await local(); return }
+  const row = {
+    task_type_id: patch.typeId,
+    details: patch.details.trim() || null,
+    subscriber_name: patch.subscriberName.trim() || null,
+    subscriber_phone: patch.subscriberPhone || null,
+    location_text: patch.location.trim() || null,
+  }
+  const how = await queued(() => runOrQueue({ table: 'tasks', op: 'update', rowId: task.id, row, label: `تعديل المهمة ${task.number || ''}`.trim() }, local))
+  if (how === 'sent') await reload(task.id)
+}
+
 /** Records that the order was handed to WhatsApp or the SMS app; the task becomes "sent". */
 export async function recordSent(task: Task, channel: Channel, toPhone: string, body: string): Promise<void> {
   if (isDemo) {
