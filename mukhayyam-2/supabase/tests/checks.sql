@@ -1334,10 +1334,8 @@ update watch_intakes set status='tested',reading_before=10,reading_after=11.5,re
 select test.ok((select tested_by=current_employee_id() and tested_at is not null and received_by=current_employee_id() and number>0 from watch_intakes where id='00000000-0000-0000-0000-0000000000a1'),'a test records who and when, and the receiver cannot be changed');
 update watch_intakes set status='installed',install_note='طبلون 15' where id='00000000-0000-0000-0000-0000000000a1';
 select test.ok((select installed_by=current_employee_id() and installed_at is not null from watch_intakes where id='00000000-0000-0000-0000-0000000000a1'),'an installation records who and when');
+select test.ok(test.affected($$delete from watch_intakes where id='00000000-0000-0000-0000-0000000000a1'$$)=1,'someone with the watches page can delete a watch');
 reset role;
 update employees set pages='{}' where full_name='موظف إداري';
-select test.login('رامي أبو عجوة');set role authenticated;
-select test.ok(test.affected($$delete from watch_intakes where id='00000000-0000-0000-0000-0000000000a1'$$)=1,'the manager can delete a watch');
-reset role;
 
 \echo 'ALL CHECKS PASSED'

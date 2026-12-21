@@ -26,7 +26,6 @@ const SettingsPage = page(() => import('../features/settings/SettingsPage'), 'Se
 const TaskLinkPage = page(() => import('../features/tasks/LinkPage'), 'TaskLinkPage')
 const DailyTasksPage = page(() => import('../features/tasks/DailyTasksPage'), 'DailyTasksPage')
 const WatchesPage = page(() => import('../features/watches/WatchesPage'), 'WatchesPage')
-const WatchesStatementPage = page(() => import('../features/watches/WatchesStatementPage'), 'WatchesStatementPage')
 const TasksPage = page(() => import('../features/tasks/TasksPage'), 'TasksPage')
 const Guide = page(() => import('../pages/Guide'), 'Guide')
 const SubscriberPage = page(() => import('../features/tasks/SubscriberPage'), 'SubscriberPage')
@@ -92,7 +91,6 @@ export const router = createBrowserRouter([
           { path: 'history', element: <RoleGate roles={site}><SiteHistoryPage /></RoleGate> },
           { path: 'tasks/daily', element: <DailyWorkGate><Lazy><DailyTasksPage /></Lazy></DailyWorkGate> },
           { path: 'watches', element: <PageGate page="watches"><Lazy><WatchesPage /></Lazy></PageGate> },
-          { path: 'watches/statement', element: <PageGate page="watches"><Lazy><WatchesStatementPage /></Lazy></PageGate> },
           { path: 'tasks', element: <PageGate page="tasks"><Lazy><TasksPage /></Lazy></PageGate> },
           { path: 'subscriber', element: <PageGate page="tasks"><Lazy><SubscriberPage /></Lazy></PageGate> },
           { path: 'tasks/seal-work', element: <PageGate page="seal-work"><Lazy><SealWorkPage /></Lazy></PageGate> },

@@ -106,12 +106,3 @@
 :root[data-theme='dark'] .fx-day-dot:not([data-kind='task']) { color: var(--surface); }
 @media (prefers-reduced-motion: reduce) { .page-enter, .page-enter > :first-child > :nth-child(-n+6), .fx-empty-art path, .fx-pull[data-refreshing] .fx-pull-icon { animation: none; }.fx-pull { transition: none; } }
 @media print { .page-enter, .page-enter > :first-child > :nth-child(-n+6) { animation: none !important; transform: none !important; opacity: 1 !important; } }
-
-/* The kWh meter drawing: a slight tilt that follows hover, still without it. */
-.meter-art{perspective:700px;flex-shrink:0}
-.meter-art svg{display:block;transform:rotateX(4deg) rotateY(-8deg);transition:transform .35s ease;transform-origin:50% 60%}
-.meter-art:hover svg{transform:rotateX(0) rotateY(0) scale(1.03)}
-.meter-ghost{font-family:ui-monospace,Menlo,Consolas,monospace;letter-spacing:3px;fill:#000;opacity:.07;direction:ltr}
-.meter-lcd{font-family:ui-monospace,Menlo,Consolas,monospace;letter-spacing:3px;fill:#23281f;direction:ltr;white-space:pre}
-.meter-unit{font-family:system-ui,sans-serif;font-weight:700;fill:#fff;opacity:.9}
-@media (prefers-reduced-motion:reduce){.meter-art svg,.meter-art:hover svg{transition:none;transform:none}}

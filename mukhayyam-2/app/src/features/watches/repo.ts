@@ -88,3 +88,11 @@ export async function updateWatch(w: WatchIntake, patch: Partial<Pick<WatchIntak
   const how = await runOrQueue({ table: 'watch_intakes', op: 'update', rowId: w.id, row, label: `تعديل ساعة ${w.customerName}` }, async () => undefined)
   if (how === 'sent') await refreshWatches()
 }
+
+/** Removes a watch record (also without internet: it goes to the server when the line is back). */
+export async function deleteWatch(w: WatchIntake): Promise<void> {
+  await db.watches.delete(w.id)
+  if (isDemo) return
+  const how = await runOrQueue({ table: 'watch_intakes', op: 'delete', rowId: w.id, label: `حذف ساعة ${w.customerName}` }, async () => undefined)
+  if (how === 'sent') await refreshWatches()
+}
