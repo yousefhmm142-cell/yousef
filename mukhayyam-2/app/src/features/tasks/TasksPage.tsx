@@ -5,7 +5,7 @@ import { EmptyArt } from '../../ui/fx/EmptyArt'
 import { CountUp } from '../../ui/fx/CountUp'
 import { Skeleton } from '../../ui/fx/Skeleton'
 import { useLiveQuery } from 'dexie-react-hooks'
-import { Pencil,Undo2,ArrowRightLeft,Search,X,AlarmClock,CalendarClock,CalendarDays,CheckCheck,ChevronLeft,ChevronRight,ListChecks,MapPin,Phone,PhoneIncoming,Plus,Printer,ScrollText,UserRound } from 'lucide-react'
+import { Pencil,Trash2,Undo2,ArrowRightLeft,Search,X,AlarmClock,CalendarClock,CalendarDays,CheckCheck,ChevronLeft,ChevronRight,ListChecks,MapPin,Phone,PhoneIncoming,Plus,Printer,ScrollText,UserRound } from 'lucide-react'
 import { dailyWork,useSealWork } from './sealWork'
 import { fold } from './subscribers'
 import { useEffect,useMemo,useState } from 'react'
@@ -32,7 +32,7 @@ elapsedMinutes,isOpen,
 isOverdue,
 priorityInfo,taskStatusInfo,type Task
 } from './model'
-import { returnTaskToWaiting,refreshTasks,useTasks,useTaskTypes } from './repo'
+import { cancelTask,returnTaskToWaiting,refreshTasks,useTasks,useTaskTypes } from './repo'
 import { useTechnicians, GiveDialog, ReassignTaskDialog, NewTaskDialog, TaskDialog } from './TaskDialogs'
 import { EditPreparedDialog,PrepareDialog,SubscribersButton } from './PrepareDialog'
 
@@ -118,6 +118,12 @@ export function TasksPage() {
 
   const daily=useMemo(()=>dailyWork(doneOnDay,sealToday.filter(l=>l.date===day),types??[]),[doneOnDay,sealToday,types,day])
 
+  async function deletePrepared(task:Task){
+    const yes=await confirm({title:`حذف المهمة #${task.number||''}؟`,message:'بتنشال من قائمة بانتظار فني، وبتضل محفوظة بالأرشيف كمهمة ملغاة.',confirmLabel:'حذف المهمة',danger:true})
+    if(!yes)return
+    try{await cancelTask(task);toast(`تم حذف المهمة #${task.number||''}`)}
+    catch{toast('تعذّر الحذف. حدّث المهام وحاول مرة ثانية.','danger')}
+  }
   async function returnToWaiting(task:Task){
     if(returning)return
     const yes=await confirm({title:`إرجاع المهمة #${task.number} لانتظار فني؟`,message:'بينشال تعيينها عن جميع الفنيين وبترجع بنفس رقمها وبياناتها لقائمة بانتظار فني.',confirmLabel:'إرجاع المهمة'})
@@ -209,6 +215,7 @@ export function TasksPage() {
                 </span>
                 <span className="prep-actions">
                   <button type="button" className="icon-btn" aria-label="تعديل المهمة" title="تعديل" onClick={() => setEditing(t.id)}><Pencil size={17} /></button>
+                  <button type="button" className="icon-btn" aria-label="حذف المهمة" title="حذف" onClick={() => void deletePrepared(t)}><Trash2 size={17} /></button>
                   <Button variant="primary" onClick={() => setGiving(t.id)}>أعطيها لفني</Button>
                 </span>
               </li>
