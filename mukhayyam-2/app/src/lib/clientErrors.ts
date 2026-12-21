@@ -49,6 +49,7 @@ export function safeRoute(path: string): string {
     'recent',
     'log',
     'seal-work',
+    'watches',
   ])
   return (
     '/' +

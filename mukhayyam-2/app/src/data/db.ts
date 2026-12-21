@@ -3,6 +3,7 @@ import type { DistributionSheet, Zone } from '../features/distribution/model'
 import type { AlertSettings, FuelType, Generator, SiteReport } from '../features/generation/model'
 import type { Leave, Punch, Schedule } from '../features/attendance/rules'
 import type { Task, TaskType } from '../features/tasks/model'
+import type { WatchIntake } from '../features/watches/model'
 import type { StockItem, StockMove } from '../features/stock/model'
 import type { Seal, SealBatch, SealRoll } from '../features/seals/model'
 import type { Employee } from '../types'
@@ -80,6 +81,7 @@ class AppDatabase extends Dexie {
   distributionSheets!: EntityTable<DistributionSheet, 'id'>
   taskTypes!: EntityTable<TaskType, 'id'>
   tasks!: EntityTable<Task, 'id'>
+  watches!: EntityTable<WatchIntake, 'id'>
   schedules!: EntityTable<Schedule, 'id'>
   punches!: EntityTable<Punch, 'id'>
   leaves!: EntityTable<Leave, 'id'>
@@ -130,6 +132,9 @@ class AppDatabase extends Dexie {
       sealRolls: 'id, fromNo',
       sealBatches: 'id, rollId, technicianId',
       seals: 'sealNo, rollId, batchId, technicianId, status, boardNo',
+    })
+    this.version(8).stores({
+      watches: 'id, number, status, receivedAt',
     })
   }
 }

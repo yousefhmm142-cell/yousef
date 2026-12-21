@@ -43,7 +43,7 @@ export function FillGate({ page, children }: { page: 'generation' | 'distributio
 export function PageGate({ page, roles, children }: { page: PageKey; roles?: Role[]; children: ReactNode }) {
   const employee = useEmployee()
   // Tasks are run by whoever has the page (the database lets him), so that page is not «view only».
-  const view = !roles?.includes(employee.role) && employee.role !== 'admin' && employee.role !== 'manager' && page !== 'tasks' && page !== 'seal-work' && page !== 'generation' && page !== 'distribution'
+  const view = !roles?.includes(employee.role) && employee.role !== 'admin' && employee.role !== 'manager' && page !== 'tasks' && page !== 'watches' && page !== 'seal-work' && page !== 'generation' && page !== 'distribution'
   if (!(roles?.includes(employee.role) || hasPage(employee, page))) return <NoAccess />
   return view ? (
     <>

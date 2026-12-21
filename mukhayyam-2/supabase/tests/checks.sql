@@ -1322,4 +1322,22 @@ reset role;
 
 select test.ok((select count(*)=2 from task_types where is_active and name in ('القراءات','متابعة تحصيل')),'both area task choices are seeded');
 
+-- Watches: only the manager or someone given the page; the person and the time are the server's.
+select test.login('موظف إداري');set role authenticated;
+select test.fails($$insert into watch_intakes(customer_name,purpose) values ('زبون','check')$$,'%row-level security%','staff without the watches page cannot write one');
+reset role;
+update employees set pages=array['watches'] where full_name='موظف إداري';
+select test.login('موظف إداري');set role authenticated;
+insert into watch_intakes(id,customer_name,purpose,received_at,status,received_by) values ('00000000-0000-0000-0000-0000000000a1','زبون','check',now()-interval '30 days','delivered',null);
+select test.ok((select received_by=current_employee_id() and status='received' and received_at>now()-interval '1 minute' from watch_intakes where id='00000000-0000-0000-0000-0000000000a1'),'a watch gets the server person, time and the received state');
+update watch_intakes set status='tested',reading_before=10,reading_after=11.5,received_by=null where id='00000000-0000-0000-0000-0000000000a1';
+select test.ok((select tested_by=current_employee_id() and tested_at is not null and received_by=current_employee_id() and number>0 from watch_intakes where id='00000000-0000-0000-0000-0000000000a1'),'a test records who and when, and the receiver cannot be changed');
+update watch_intakes set status='installed',install_note='طبلون 15' where id='00000000-0000-0000-0000-0000000000a1';
+select test.ok((select installed_by=current_employee_id() and installed_at is not null from watch_intakes where id='00000000-0000-0000-0000-0000000000a1'),'an installation records who and when');
+reset role;
+update employees set pages='{}' where full_name='موظف إداري';
+select test.login('رامي أبو عجوة');set role authenticated;
+select test.ok(test.affected($$delete from watch_intakes where id='00000000-0000-0000-0000-0000000000a1'$$)=1,'the manager can delete a watch');
+reset role;
+
 \echo 'ALL CHECKS PASSED'

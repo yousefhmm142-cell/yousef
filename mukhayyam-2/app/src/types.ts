@@ -62,6 +62,7 @@ export const GRANTABLE_PAGES = [
   { key: 'tasks', label: 'المهام', to: '/tasks' },
   { key: 'seal-work', label: 'كشف أعمال الأختام', to: '/tasks/seal-work' },
   { key: 'attendance', label: 'الحضور', to: '/attendance' },
+  { key: 'watches', label: 'الساعات', to: '/watches' },
   { key: 'readings', label: 'القراءات', to: '/readings' },
   { key: 'readings-admin', label: 'مسؤول القراءات', to: '/readings' },
 ] as const

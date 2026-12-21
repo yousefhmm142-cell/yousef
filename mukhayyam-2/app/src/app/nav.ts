@@ -1,4 +1,4 @@
-import { ClipboardList, FileBarChart, Gauge, History, House, LayoutGrid, ListChecks, ScanLine, ScrollText, Settings, Stamp, Users, Zap, type LucideIcon } from 'lucide-react'
+import { ClipboardList, Watch, FileBarChart, Gauge, History, House, LayoutGrid, ListChecks, ScanLine, ScrollText, Settings, Stamp, Users, Zap, type LucideIcon } from 'lucide-react'
 import { GRANTABLE_PAGES, type Employee } from '../types'
 
 export interface NavItem {
@@ -15,13 +15,14 @@ const managerItems: NavItem[] = [
   { to: '/tasks', label: 'المهام', icon: ListChecks },
   { to: '/attendance', label: 'الحضور', icon: Users },
   { to: '/readings', label: 'القراءات', icon: Gauge },
+  { to: '/watches', label: 'الساعات', icon: Watch },
   { to: '/seals', label: 'الأختام', icon: Stamp },
   { to: '/tasks/seal-work', label: 'كشف أعمال الأختام', icon: ScrollText },
   { to: '/reports', label: 'التقارير', icon: FileBarChart },
 ]
 
 /** Field roles open straight on their one job; managers get the full set. */
-const grantedIcon = { generation: Zap, distribution: LayoutGrid, tasks: ListChecks, 'seal-work': ScrollText, attendance: Users, readings: Gauge, 'readings-admin': Gauge } as const
+const grantedIcon = { generation: Zap, distribution: LayoutGrid, tasks: ListChecks, 'seal-work': ScrollText, attendance: Users, readings: Gauge, 'readings-admin': Gauge, watches: Watch } as const
 
 /** The menu of the role, plus the pages the manager opened for this person to look at. */
 export function navFor(e: Pick<Employee, 'role' | 'canSeals' | 'pages'>): NavItem[] {
