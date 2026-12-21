@@ -22,3 +22,7 @@
 .ws-counts b{font-size:1.15rem}
 .ws-table td,.ws-table th{white-space:nowrap}
 @media print{.no-print{display:none!important}.watch-statement .tbl-wrap{overflow:visible}.ws-table td,.ws-table th{white-space:normal;font-size:9pt;padding:3px 4px}}
+.watch-hero{display:flex;align-items:center;gap:18px;margin:6px 0 4px}
+.watch-hero p{margin:0}
+.watch-test-meters{display:flex;justify-content:center;gap:24px;margin-bottom:6px}
+@media (max-width:600px){.watch-hero{flex-direction:column;align-items:flex-start;gap:4px}}

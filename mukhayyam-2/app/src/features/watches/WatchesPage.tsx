@@ -4,6 +4,7 @@ import { useNavigate } from 'react-router'
 import { useDocumentTitle } from '../../lib/useDocumentTitle'
 import { formatPhone, isValidPhone, normalizePhone } from '../../lib/phone'
 import { EmptyArt } from '../../ui/fx/EmptyArt'
+import { MeterArt } from '../../ui/fx/MeterArt'
 import { Dialog } from '../../ui/Dialog'
 import { Chip } from '../../ui/form'
 import { Button, Pill, type Tone } from '../../ui/primitives'
@@ -41,6 +42,7 @@ export function WatchesPage() {
     () => sortWatches(all.filter((w) => (filter === 'all' ? true : filter === 'open' ? !isClosed(w) : w.status === filter) && matchesWatch(w, q))),
     [all, filter, q],
   )
+  const lastReading = all.find((w) => w.readingAfter !== null)?.readingAfter ?? null
   const byId = (id: string | null) => (id ? all.find((w) => w.id === id) ?? null : null)
   const editW = byId(editing)
   const testW = byId(testing)
@@ -62,6 +64,11 @@ export function WatchesPage() {
           <Button variant="primary" size="lg" icon={<Plus size={18} />} onClick={() => setAdding(true)}>استلام ساعة</Button>
         </div>
       </header>
+
+      <div className="watch-hero">
+        <MeterArt reading={lastReading} size={190} />
+        <p className="muted">{lastReading === null ? 'آخر قراءة بعد الفحص بتظهر هون.' : <>آخر قراءة بعد فحص: <b className="num">{lastReading}</b></>}</p>
+      </div>
 
       <div className="watch-tiles" role="group" aria-label="حالة الساعات">
         {(['received', 'testing', 'tested', 'installed', 'delivered'] as const).map((s) => (
@@ -207,6 +214,10 @@ function TestDialog({ watch, onClose }: { watch: WatchIntake; onClose(): void })
       footer={<><Button variant="ghost" onClick={onClose}>إلغاء</Button><Button variant="primary" busy={busy} icon={<CheckCheck size={17} />} onClick={() => void save()}>حفظ النتيجة</Button></>}>
       <div className="form-grid" onKeyDown={(e) => { if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) void save() }}>
         <div className="form-card">
+          <div className="watch-test-meters">
+            <MeterArt reading={b !== null && !Number.isNaN(b) ? before : null} size={120} />
+            <MeterArt reading={a !== null && !Number.isNaN(a) ? after : null} size={120} />
+          </div>
           <div className="two-col">
             <label className="field"><span className="label">القراءة قبل</span><input className="input big ltr num" inputMode="decimal" autoFocus value={before} onChange={(e) => setBefore(e.target.value)} /></label>
             <label className="field"><span className="label">القراءة بعد</span><input className="input big ltr num" inputMode="decimal" value={after} onChange={(e) => setAfter(e.target.value)} /></label>
