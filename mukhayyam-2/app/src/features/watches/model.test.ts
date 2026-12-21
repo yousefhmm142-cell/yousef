@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { matchesWatch, readingDiff, sortWatches, watchStatement, type WatchIntake } from './model'
 
-const w = (o: Partial<WatchIntake>): WatchIntake => ({ id: 'a', number: 1, customerName: 'محمد أحمد', customerPhone: '0599123456', watchNo: 'A-77', purpose: 'check', notes: '', status: 'received', receivedAt: '2026-12-21T08:00:00Z', receivedBy: null, testingAt: null, testedAt: null, testedBy: null, readingBefore: null, readingAfter: null, testNotes: '', installedAt: null, installedBy: null, installNote: '', deliveredAt: null, deliveredBy: null, ...o })
+const w = (o: Partial<WatchIntake>): WatchIntake => ({ id: 'a', number: 1, customerName: 'محمد أحمد', customerPhone: '0599123456', customerArea: '', boardNo: '', watchNo: 'A-77', purpose: 'check', notes: '', status: 'received', receivedAt: '2026-12-21T08:00:00Z', receivedBy: null, testingAt: null, testedAt: null, testedBy: null, readingBefore: null, readingAfter: null, testNotes: '', installedAt: null, installedBy: null, installNote: '', deliveredAt: null, deliveredBy: null, ...o })
 
 describe('watches', () => {
   it('finds a watch by name, phone, watch number or its number', () => {

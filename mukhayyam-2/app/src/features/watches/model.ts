@@ -26,6 +26,8 @@ export interface WatchIntake {
   number: number
   customerName: string
   customerPhone: string | null
+  customerArea: string
+  boardNo: string
   watchNo: string
   purpose: WatchPurpose
   notes: string
@@ -60,7 +62,7 @@ export function sortWatches(list: WatchIntake[]): WatchIntake[] {
 export function matchesWatch(w: WatchIntake, q: string): boolean {
   const t = q.trim().toLowerCase()
   if (!t) return true
-  return [w.customerName, w.customerPhone ?? '', w.watchNo, String(w.number), `#${w.number}`, w.notes].some((x) => x.toLowerCase().includes(t))
+  return [w.customerName, w.customerPhone ?? '', w.customerArea, w.boardNo, w.watchNo, String(w.number), `#${w.number}`, w.notes].some((x) => x.toLowerCase().includes(t))
 }
 
 /** The difference the test found (after minus before), or null when a reading is missing. */

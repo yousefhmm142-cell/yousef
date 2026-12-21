@@ -42,8 +42,8 @@ export function WatchesStatementPage() {
       const section: Section = {
         key: 'watches',
         title: `كشف الساعات · ${period}`,
-        columns: ['#', 'اليوم والتاريخ', 'الوقت', 'الزبون', 'الجوال', 'رقم الساعة', 'السبب', 'الحالة', 'القراءة قبل', 'القراءة بعد', 'الفرق', 'استلمها', 'سُلّمت', 'ملاحظات'],
-        rows: st.rows.map((w) => [w.number, dayOf(w.receivedAt), timeOf(w.receivedAt), w.customerName, w.customerPhone ?? '', w.watchNo, purposeLabel(w.purpose), STATUS_LABEL[w.status], w.readingBefore ?? '', w.readingAfter ?? '', readingDiff(w) ?? '', who(w.receivedBy), w.installedAt ? `ركّبت ${dayOf(w.installedAt)} ${timeOf(w.installedAt)}` : w.deliveredAt ? `${dayOf(w.deliveredAt)} ${timeOf(w.deliveredAt)}` : '', [w.notes, w.testNotes, w.installNote && `التركيب: ${w.installNote}`].filter(Boolean).join(' · ')]),
+        columns: ['#', 'اليوم والتاريخ', 'الوقت', 'الزبون', 'الجوال', 'المنطقة', 'الطبلون', 'رقم الساعة', 'السبب', 'الحالة', 'القراءة قبل', 'القراءة بعد', 'الفرق', 'استلمها', 'سُلّمت', 'ملاحظات'],
+        rows: st.rows.map((w) => [w.number, dayOf(w.receivedAt), timeOf(w.receivedAt), w.customerName, w.customerPhone ?? '', w.customerArea, w.boardNo, w.watchNo, purposeLabel(w.purpose), STATUS_LABEL[w.status], w.readingBefore ?? '', w.readingAfter ?? '', readingDiff(w) ?? '', who(w.receivedBy), w.installedAt ? `ركّبت ${dayOf(w.installedAt)} ${timeOf(w.installedAt)}` : w.deliveredAt ? `${dayOf(w.deliveredAt)} ${timeOf(w.deliveredAt)}` : '', [w.notes, w.testNotes, w.installNote && `التركيب: ${w.installNote}`].filter(Boolean).join(' · ')]),
       }
       await downloadExcel([section], 'نظام مخيم 2 · كشف الساعات', 'mukhayyam2-watches.xlsx')
       toast('نُزّل ملف Excel')
@@ -87,15 +87,17 @@ export function WatchesStatementPage() {
 
       <div className="tbl-wrap">
         <table className="tbl ws-table">
-          <thead><tr><th>#</th><th>اليوم والتاريخ</th><th>الوقت</th><th>الزبون</th><th>الجوال</th><th>رقم الساعة</th><th>السبب</th><th>الحالة</th><th>قبل</th><th>بعد</th><th>الفرق</th><th>استلمها</th></tr></thead>
+          <thead><tr><th>#</th><th>اليوم والتاريخ</th><th>الوقت</th><th>الزبون</th><th>الجوال</th><th>المنطقة</th><th>الطبلون</th><th>رقم الساعة</th><th>السبب</th><th>الحالة</th><th>قبل</th><th>بعد</th><th>الفرق</th><th>استلمها</th></tr></thead>
           <tbody>
-            {st.rows.length === 0 ? <tr><td colSpan={12} className="muted">{list === undefined ? 'جاري التحميل…' : 'ما في ساعات بهذه الفترة.'}</td></tr> : st.rows.map((w) => (
+            {st.rows.length === 0 ? <tr><td colSpan={14} className="muted">{list === undefined ? 'جاري التحميل…' : 'ما في ساعات بهذه الفترة.'}</td></tr> : st.rows.map((w) => (
               <tr key={w.id}>
                 <td className="num">{w.number}</td>
                 <td>{dayOf(w.receivedAt)}</td>
                 <td className="num">{timeOf(w.receivedAt)}</td>
                 <td>{w.customerName}</td>
                 <td className="num ltr">{w.customerPhone ? formatPhone(w.customerPhone) : ''}</td>
+                <td>{w.customerArea}</td>
+                <td className="num">{w.boardNo}</td>
                 <td className="num">{w.watchNo}</td>
                 <td>{purposeLabel(w.purpose)}</td>
                 <td>{STATUS_LABEL[w.status]}</td>

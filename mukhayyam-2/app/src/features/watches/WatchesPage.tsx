@@ -10,6 +10,7 @@ import { Chip } from '../../ui/form'
 import { Button, Pill, type Tone } from '../../ui/primitives'
 import { useToast } from '../../ui/Toast'
 import { useEmployeeNames } from '../generation/repo'
+import { SubscriberField } from '../tasks/SubscriberField'
 import { PURPOSES, STATUS_LABEL, isClosed, matchesWatch, purposeLabel, readingDiff, sortWatches, whenLabel, type WatchIntake, type WatchPurpose, type WatchStatus } from './model'
 import { receiveWatch, refreshWatches, updateWatch, useWatches } from './repo'
 
@@ -102,6 +103,7 @@ export function WatchesPage() {
                 </div>
                 <div className="watch-meta">
                   <Pill tone="neutral" dot={false}>{purposeLabel(w.purpose)}</Pill>
+                  {(w.customerArea || w.boardNo) && <small className="watch-sub muted">{[w.customerArea, w.boardNo && `طبلون ${w.boardNo}`].filter(Boolean).join(' · ')}</small>}
                   {w.watchNo && <span>رقم الساعة: <b className="num">{w.watchNo}</b></span>}
                 </div>
                 <div className="watch-times num">
@@ -146,6 +148,8 @@ function WatchFormDialog({ watch, onClose }: { watch?: WatchIntake; onClose(): v
   const [name, setName] = useState(watch?.customerName ?? '')
   const [phone, setPhone] = useState(watch?.customerPhone ?? '')
   const [watchNo, setWatchNo] = useState(watch?.watchNo ?? '')
+  const [area, setArea] = useState(watch?.customerArea ?? '')
+  const [board, setBoard] = useState(watch?.boardNo ?? '')
   const [purpose, setPurpose] = useState<WatchPurpose>(watch?.purpose ?? 'check')
   const [notes, setNotes] = useState(watch?.notes ?? '')
   const [busy, setBusy] = useState(false)
@@ -157,8 +161,8 @@ function WatchFormDialog({ watch, onClose }: { watch?: WatchIntake; onClose(): v
     if (phone && !isValidPhone(phone)) return setError('رقم الجوال 10 خانات ويبدأ بـ 059 أو 056.')
     setBusy(true); setError(null)
     try {
-      if (watch) await updateWatch(watch, { customerName: name, customerPhone: phone || null, watchNo, purpose, notes })
-      else await receiveWatch({ customerName: name, customerPhone: phone || null, watchNo, purpose, notes })
+      if (watch) await updateWatch(watch, { customerName: name, customerPhone: phone || null, customerArea: area, boardNo: board, watchNo, purpose, notes })
+      else await receiveWatch({ customerName: name, customerPhone: phone || null, customerArea: area, boardNo: board, watchNo, purpose, notes })
       toast(watch ? 'تم تعديل بيانات الساعة' : 'تم تسجيل استلام الساعة')
       onClose()
     } catch { setError('تعذّر الحفظ. حاول مرة ثانية.'); setBusy(false) }
@@ -169,7 +173,8 @@ function WatchFormDialog({ watch, onClose }: { watch?: WatchIntake; onClose(): v
       footer={<><Button variant="ghost" onClick={onClose}>إلغاء</Button><Button variant="primary" busy={busy} icon={<CheckCheck size={17} />} onClick={() => void save()}>{watch ? 'حفظ التعديل' : 'تسجيل الاستلام'}</Button></>}>
       <div className="form-grid" onKeyDown={(e) => { if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) void save() }}>
         <div className="form-card">
-          <label className="field"><span className="label">اسم الزبون</span><input className="input big" autoFocus value={name} onChange={(e) => setName(e.target.value)} autoComplete="off" /></label>
+          <SubscriberField label="اسم الزبون" value={name} placeholder="اكتب اسمين وبتطلع بياناته من المشتركين" onChange={(v) => { setName(v); setArea(''); setBoard('') }} onPick={(x) => { setPhone(x.p ?? ''); setArea(x.a ?? ''); setBoard(x.b ?? '') }} />
+          {(area || board) && <small className="watch-sub muted">{[area, board && `طبلون ${board}`].filter(Boolean).join(' · ')}</small>}
           <div className="two-col">
             <label className="field"><span className="label">جوال الزبون <small className="muted">· اختياري</small></span><input className="input ltr num" type="tel" inputMode="tel" placeholder="059 000 0000" value={formatPhone(phone)} onChange={(e) => setPhone(normalizePhone(e.target.value))} /></label>
             <label className="field"><span className="label">رقم الساعة <small className="muted">· اختياري</small></span><input className="input num" value={watchNo} onChange={(e) => setWatchNo(e.target.value)} placeholder="الرقم المكتوب عليها" /></label>
