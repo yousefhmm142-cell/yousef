@@ -6,12 +6,12 @@ import { Copy,MessageCircle,MessageSquareText,Plus,XCircle } from 'lucide-react'
 import { SubscriberField } from './SubscriberField'
 import { FootHint,SummaryAside,saveOnCtrlEnter } from '../../ui/SummaryAside'
 import { useEffect,useMemo,useRef,useState,type ReactNode } from 'react'
-import { useEmployee } from '../../auth/AuthProvider'
 import { db } from '../../data/db'
 import { formatTime } from '../../lib/format'
 import { formatPhone,isValidPhone,normalizePhone } from '../../lib/phone'
 import type { Employee } from '../../types'
-import { isManagerRole } from '../../types'
+import { canTaskPart, isManagerRole } from '../../types'
+import { useEmployee } from '../../auth/AuthProvider'
 import { Dialog } from '../../ui/Dialog'
 import { Chip,Segmented } from '../../ui/form'
 import { Button,Pill } from '../../ui/primitives'
@@ -92,8 +92,8 @@ export function GiveDialog({ task, technicians, typeName, zoneName, onClose, fro
   fromPreparation?: boolean
   onClose(): void
 }) {
-  const toast = useToast()
   const me = useEmployee()
+  const toast = useToast()
   const [assigneeIds,setAssigneeIds]=useState<string[]>([])
   const request=useRef<string|null>(null)
   const saved=useRef<Task|null>(null)
@@ -164,7 +164,7 @@ export function GiveDialog({ task, technicians, typeName, zoneName, onClose, fro
       footer={
         <>
           <FootHint />
-          {!fromPreparation && <Button variant="ghost" busy={busy === 'cancel'} disabled={!!busy} onClick={() => void cancel()}>إلغاء الطلب</Button>}
+          {!fromPreparation && canTaskPart(me, 'cancel') && <Button variant="ghost" busy={busy === 'cancel'} disabled={!!busy} onClick={() => void cancel()}>إلغاء الطلب</Button>}
           <Button variant="primary" icon={<MessageSquareText size={17} />} busy={busy === 'sms'} disabled={!!busy} onClick={() => void give('sms')}>{shared ? 'SMS للكل من رصيد الشركة' : 'SMS'}</Button>
           <Button variant="secondary" icon={<MessageCircle size={17} />} busy={busy === 'whatsapp'} disabled={!!busy || shared} title={shared ? 'المهمة المشتركة تُرسل SMS من رصيد الشركة' : undefined} onClick={() => void give('whatsapp')}>إرسال واتساب</Button>
         </>
@@ -370,9 +370,9 @@ export function TaskDialog({ task, tech, participants, typeName, zoneName, now, 
   now: Date
   onClose(): void
 }) {
+  const me = useEmployee()
   const request=useRef<string|null>(null)
   const toast = useToast()
-  const me = useEmployee()
   const [busy, setBusy] = useState<string | null>(null)
   const confirm = useConfirm()
   const link = taskLink(task.linkToken)
@@ -465,7 +465,7 @@ export function TaskDialog({ task, tech, participants, typeName, zoneName, now, 
           </div>
         )}
 
-        {open && (
+        {open && canTaskPart(me, 'cancel') && (
           <div className="task-cancel">
             <Button variant="ghost" icon={<XCircle size={16} />} busy={busy === 'cancel'} disabled={!!busy} onClick={() => void cancel()}>إلغاء المهمة</Button>
           </div>

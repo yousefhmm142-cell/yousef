@@ -431,6 +431,9 @@ reset role; select test.login('مسؤول النظام'); set role authenticated
 select test.ok(public.has_page('stock'), 'the admin has every page');
 select public.admin_set_pages((select id from public.employees where full_name = 'موظف إداري'), array['stock', 'attendance', 'bogus']);
 select test.ok((select pages = array['attendance', 'stock'] from public.employees where full_name = 'موظف إداري'), 'only known pages are kept');
+select public.admin_set_pages((select id from public.employees where full_name = 'موظف إداري'), array['tasks', 'tasks-no-cancel', 'tasks-no-x']);
+select test.ok((select pages = array['tasks', 'tasks-no-cancel'] from public.employees where full_name = 'موظف إداري'), 'task parts can be closed for a person; unknown ones are dropped');
+select public.admin_set_pages((select id from public.employees where full_name = 'موظف إداري'), array['stock', 'attendance']);
 reset role; select test.login('موظف إداري'); set role authenticated;
 select test.ok(public.has_page('stock') and not public.has_page('tasks'), 'the person has exactly the pages given');
 select test.ok((select count(*) from public.attendance_punches) >= 0, 'a granted page can be read');

@@ -20,7 +20,7 @@ import { formatPhone } from '../../lib/phone'
 import { useDocumentTitle } from '../../lib/useDocumentTitle'
 import { useNow } from '../../lib/useNow'
 import type { Employee } from '../../types'
-import { canViewDailyWork,hasPage,isManagerRole } from '../../types'
+import { canTaskPart,canViewDailyWork,hasPage,isManagerRole } from '../../types'
 import { Chip } from '../../ui/form'
 import { Avatar,Button,Pill } from '../../ui/primitives'
 import { useZones } from '../distribution/repo'
@@ -78,7 +78,8 @@ export function TasksPage() {
   const today = todayISO()
   const day=pastDay??today
   const dayTasksState=useDayTasks(day,tasks)
-  const canViewStatement = canViewDailyWork(employee)
+  const canViewStatement = canViewDailyWork(employee) && canTaskPart(employee, 'archive')
+  const may = (part: Parameters<typeof canTaskPart>[1]) => canTaskPart(employee, part)
   const printAsked = params.get('print') === '1'
   useEffect(() => {
     if (!printAsked) return
@@ -176,18 +177,18 @@ export function TasksPage() {
 
       <div className="ph-actions task-actions">
         {canViewStatement && <Button className="tasks-daily-entry" variant="secondary" size="lg" icon={<Printer size={18} />} onClick={() => navigate('/tasks/daily')}>كشف إنجاز الفنيين</Button>}
-        <Button variant="secondary" size="lg" icon={<ListChecks size={18} />} onClick={() => setParams({ view: 'archive' })}>أرشيف الفنيين</Button>
-        <Button variant="secondary" size="lg" icon={<UserRound size={18} />} onClick={() => navigate('/subscriber')}>ملف مشترك</Button>
+        {may('archive') && <Button variant="secondary" size="lg" icon={<ListChecks size={18} />} onClick={() => setParams({ view: 'archive' })}>أرشيف الفنيين</Button>}
+        {may('archive') && <Button variant="secondary" size="lg" icon={<UserRound size={18} />} onClick={() => navigate('/subscriber')}>ملف مشترك</Button>}
         {hasPage(employee, 'seal-work') && <Button variant="secondary" size="lg" icon={<ScrollText size={18} />} onClick={() => navigate('/tasks/seal-work')} className={isManagerRole(employee.role) ? undefined : 'desk-only'}>
           كشف أعمال الأختام
         </Button>}
         {isManagerRole(employee.role) && <span className="desk-only"><SubscribersButton /></span>}
-        <Button variant="secondary" size="lg" icon={<Plus size={18} />} onClick={() => setCreating(true)}>
+        {may('prepare') && <Button variant="secondary" size="lg" icon={<Plus size={18} />} onClick={() => setCreating(true)}>
           مهمة جديدة
-        </Button>
-        <Button variant="primary" size="lg" icon={<PhoneIncoming size={18} />} onClick={() => setPreparing(true)} className="ph-action">
+        </Button>}
+        {may('prepare') && <Button variant="primary" size="lg" icon={<PhoneIncoming size={18} />} onClick={() => setPreparing(true)} className="ph-action">
           تجهيز مهمة
-        </Button>
+        </Button>}
       </div>
 
       {!searching && !pastDay && view === 'waiting' && <section className="card prep-card">
@@ -214,9 +215,9 @@ export function TasksPage() {
                   </span>
                 </span>
                 <span className="prep-actions">
-                  <button type="button" className="icon-btn" aria-label="تعديل المهمة" title="تعديل" onClick={() => setEditing(t.id)}><Pencil size={17} /></button>
-                  <button type="button" className="icon-btn" aria-label="حذف المهمة" title="حذف" onClick={() => void deletePrepared(t)}><Trash2 size={17} /></button>
-                  <Button variant="primary" onClick={() => setGiving(t.id)}>أعطيها لفني</Button>
+                  {may('prepare') && <button type="button" className="icon-btn" aria-label="تعديل المهمة" title="تعديل" onClick={() => setEditing(t.id)}><Pencil size={17} /></button>}
+                  {may('prepare') && <button type="button" className="icon-btn" aria-label="حذف المهمة" title="حذف" onClick={() => void deletePrepared(t)}><Trash2 size={17} /></button>}
+                  {may('give') && <Button variant="primary" onClick={() => setGiving(t.id)}>أعطيها لفني</Button>}
                 </span>
               </li>
             ))}
@@ -253,7 +254,7 @@ export function TasksPage() {
             const tech = person(t.assigneeId)
             const mins = elapsedMinutes(t, now)
             const overdue = isOverdue(t, now)
-            const canReassign = !!t.assigneeId && ['new', 'sent', 'seen'].includes(t.status)
+            const canReassign = may('give') && !!t.assigneeId && ['new', 'sent', 'seen'].includes(t.status)
             return (
               <li key={t.id} className="task-li">
                 <div className={`task-card${canReassign ? ' can-reassign' : ''}`}>
@@ -283,8 +284,8 @@ export function TasksPage() {
                 </button>
                 {canReassign && <div className="task-card-actions"><button type="button" disabled={!!returning} className="task-transfer" aria-label={`تحويل المهمة ${t.number} لفني آخر`} onClick={()=>setReassigning(t.id)}><ArrowRightLeft size={14} />تحويل لفني آخر</button><button type="button" className="task-transfer" disabled={!!returning} aria-label={`إرجاع المهمة ${t.number} لانتظار فني`} onClick={()=>void returnToWaiting(t)}><Undo2 size={14}/>{returning===t.id?'جاري الإرجاع…':'إرجاع لانتظار فني'}</button></div>}
                 </div>
-                {searching && !t.assigneeId && isOpen(t) && <Button onClick={()=>setGiving(t.id)}>أعطيها لفني</Button>}
-                {t.assigneeId && isOpen(t) && (
+                {may('give') && searching && !t.assigneeId && isOpen(t) && <Button onClick={()=>setGiving(t.id)}>أعطيها لفني</Button>}
+                {may('cancel') && t.assigneeId && isOpen(t) && (
                   <button type="button" className="done-btn" aria-label={`تم إنجاز المهمة ${t.number || ''}`} title="الفني خلّصها: علّمها منجزة" onClick={() => setCompleting(t)}>
                     <CheckCheck size={20} /><span>تم</span><small className="done-more">الفني خلّصها</small>
                   </button>

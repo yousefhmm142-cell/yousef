@@ -175,6 +175,7 @@
 .perm-title { display: flex; align-items: flex-end; gap: 10px; }
 .perm-title label { flex: 1; min-width: 0; display: grid; gap: 6px; }
 .perm-title .btn { height: 44px; }
+.perm-parts { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; flex-basis: 100%; padding-top: 8px; border-top: 1px dashed var(--line, #0002); }
 .perm-pages { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
 .perm-chip {
   display: inline-flex; align-items: center; gap: 6px; padding: 9px 16px; border-radius: 999px; font: inherit; font-weight: 800; font-size: 0.875rem;

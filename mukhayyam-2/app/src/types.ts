@@ -68,6 +68,19 @@ export const GRANTABLE_PAGES = [
 ] as const
 export type PageKey = (typeof GRANTABLE_PAGES)[number]['key']
 
+/**
+ * What a person may do inside the tasks page. Everyone with the page can do all of it; the manager closes a part
+ * for someone in «الصلاحيات» (the closed part is kept as «tasks-no-<part>» in their pages).
+ */
+export const TASK_PARTS = [
+  { key: 'prepare', label: 'تجهيز وإنشاء مهمة', hint: 'زرّا «تجهيز مهمة» و«مهمة جديدة» وتعديل/حذف المجهّزة' },
+  { key: 'give', label: 'إعطاء الفني وتحويل المهمة', hint: '«أعطيها لفني» والإرسال وتحويل مهمة بين الفنيين' },
+  { key: 'archive', label: 'الأرشيف والكشوف', hint: 'أرشيف الفنيين وكشف الإنجاز وملف المشترك' },
+  { key: 'cancel', label: 'إلغاء وإنجاز', hint: 'إلغاء المهمة وتسجيل إنجازها نيابة عن الفني' },
+] as const
+export type TaskPart = (typeof TASK_PARTS)[number]['key']
+export const canTaskPart = (e: Pick<Employee, 'role' | 'pages'>, part: TaskPart) => e.role === 'admin' || e.role === 'manager' || !e.pages?.includes(`tasks-no-${part}`)
+
 /** Managers see every page; anyone else only the pages given to them. */
 export const hasPage = (e: Pick<Employee, 'role' | 'pages'>, key: PageKey) => e.role === 'admin' || e.role === 'manager' || !!e.pages?.includes(key)
 

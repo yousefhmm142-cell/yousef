@@ -6,7 +6,7 @@ import { SheetStateError } from '../sheets/workflow'
 import { byRoleThenName, setJobTitle, setPages, setSealsAccess } from '../../data/admin'
 import { db } from '../../data/db'
 import { formatPhone } from '../../lib/phone'
-import { GRANTABLE_PAGES, isManagerRole, roleLabel, type Employee } from '../../types'
+import { GRANTABLE_PAGES, TASK_PARTS, isManagerRole, roleLabel, type Employee } from '../../types'
 import { Avatar, Pill } from '../../ui/primitives'
 import { useToast } from '../../ui/Toast'
 
@@ -125,6 +125,21 @@ function PersonCard({ e, busy, run }: { e: Employee; busy: string | null; run(ke
           >
             <Stamp size={14} aria-hidden="true" /> الأختام
           </button>
+          {pages.includes('tasks') && (
+            <div className="perm-parts" role="group" aria-label={`أجزاء المهام لـ ${e.fullName}`}>
+              <span className="label">داخل المهام يقدر:</span>
+              {TASK_PARTS.map((p) => {
+                const key = `tasks-no-${p.key}`
+                const on = !pages.includes(key)
+                return (
+                  <button key={p.key} type="button" className="perm-chip" title={p.hint} aria-pressed={on} disabled={busy === `${e.id}${key}`}
+                    onClick={() => void run(`${e.id}${key}`, () => setPages(e.id, on ? [...pages, key] : pages.filter((k) => k !== key)), on ? `أُغلق «${p.label}» عن ${e.fullName}` : `فُتح «${p.label}» لـ ${e.fullName}`)}>
+                    {p.label}
+                  </button>
+                )
+              })}
+            </div>
+          )}
           {e.canSeals && !e.hasLogin && <Pill tone="warn">بدون رمز دخول</Pill>}
         </div>
       )}
