@@ -1,5 +1,5 @@
 import { FileSpreadsheet, Pencil, Phone, Plus, Printer, Search, Trash2, UserRound, Watch } from 'lucide-react'
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { addDays, describeDay, toISODate, todayISO, type ISODate } from '../../lib/dates'
 import { formatPhone, isValidPhone, normalizePhone } from '../../lib/phone'
 import { useDocumentTitle } from '../../lib/useDocumentTitle'
@@ -15,7 +15,7 @@ import { downloadExcel } from '../reports/excel'
 import { RangeFilter } from '../sheets/RangeFilter'
 import { SubscriberField } from '../tasks/SubscriberField'
 import { PURPOSES, matchesWatch, purposeLabel, watchStatement, type WatchIntake, type WatchPurpose } from './model'
-import { deleteWatch, receiveWatch, updateWatch, useWatches } from './repo'
+import { deleteWatch, receiveWatch, refreshWatches, updateWatch, useWatches } from './repo'
 
 const timeFmt = new Intl.DateTimeFormat('ar-EG-u-nu-latn', { hour: 'numeric', minute: '2-digit', hour12: true, timeZone: 'Asia/Gaza' })
 const dayText = (iso: string) => { const d = describeDay(toISODate(new Date(iso))); return `${d.weekday} ${d.date}` }
@@ -35,6 +35,15 @@ export function WatchesPage() {
   const [adding, setAdding] = useState(false)
   const [editing, setEditing] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
+
+  // Brings what the others wrote: now, every 20 seconds, and when the page is looked at again.
+  useEffect(() => {
+    void refreshWatches()
+    const t = window.setInterval(() => void refreshWatches(), 20_000)
+    const look = () => { if (document.visibilityState === 'visible') void refreshWatches() }
+    document.addEventListener('visibilitychange', look)
+    return () => { window.clearInterval(t); document.removeEventListener('visibilitychange', look) }
+  }, [])
 
   const st = useMemo(() => {
     const s = watchStatement(list ?? [], { from, to, purpose })

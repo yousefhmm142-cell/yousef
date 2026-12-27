@@ -1330,6 +1330,8 @@ update employees set pages=array['watches'] where full_name='موظف إداري
 select test.login('موظف إداري');set role authenticated;
 insert into watch_intakes(id,customer_name,purpose,received_at,status,received_by) values ('00000000-0000-0000-0000-0000000000a1','زبون','check',now()-interval '30 days','delivered',null);
 select test.ok((select received_by=current_employee_id() and status='received' and received_at>now()-interval '1 minute' from watch_intakes where id='00000000-0000-0000-0000-0000000000a1'),'a watch gets the server person, time and the received state');
+update watch_intakes set purpose='faulty' where id='00000000-0000-0000-0000-0000000000a1';
+select test.fails($$update watch_intakes set purpose='nope' where id='00000000-0000-0000-0000-0000000000a1'$$,'%watch_intakes_purpose_check%','only the known reasons are accepted for a watch');
 update watch_intakes set status='tested',reading_before=10,reading_after=11.5,received_by=null where id='00000000-0000-0000-0000-0000000000a1';
 select test.ok((select tested_by=current_employee_id() and tested_at is not null and received_by=current_employee_id() and number>0 from watch_intakes where id='00000000-0000-0000-0000-0000000000a1'),'a test records who and when, and the receiver cannot be changed');
 update watch_intakes set status='installed',install_note='طبلون 15' where id='00000000-0000-0000-0000-0000000000a1';

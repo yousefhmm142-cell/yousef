@@ -243,17 +243,19 @@ async function pushSheet(spec: KindSpec, doc: SheetDoc, me: Employee): Promise<v
     if (!remoteStatus) {
       await run(sb.from(spec.header).insert({ ...header, status: 'draft' }))
     }
-    for (const child of children) await pushChildren(sb, current.id, child)
-    // Also moves updated_at on, so other devices notice the new lines.
-    await run(sb.from(spec.header).update(fields).eq('id', id))
+    // The lines of different tables do not depend on each other: sent together, not one after the other.
+    await Promise.all(children.map((child) => pushChildren(sb, current.id, child)))
+    // One write for the figures and (when it is being sent) the status. It also moves updated_at on, so other devices notice.
     if (current.status === 'submitted' && !managerEdit) {
       const late = current.submittedAt ? Date.now() - Date.parse(current.submittedAt) > LATE_SEND_MS : false
       await run(
         sb
           .from(spec.header)
-          .update({ status: 'submitted', recorded_offline: current.recordedOffline || late, device_time: current.submittedAt })
+          .update({ ...fields, status: 'submitted', recorded_offline: current.recordedOffline || late, device_time: current.submittedAt })
           .eq('id', id),
       )
+    } else {
+      await run(sb.from(spec.header).update(fields).eq('id', id))
     }
   } else if (managerAct) {
     await run(
@@ -420,6 +422,34 @@ let failures = 0
 let lastReferenceAt = 0
 const REFERENCE_EVERY_MS = 2 * 60_000
 
+/** Sheets are sent one batch at a time, whether the round or the «send» button started it. */
+let pushChain: Promise<unknown> = Promise.resolve()
+const withPushLock = <T,>(job: () => Promise<T>): Promise<T> => {
+  const run = pushChain.then(job, job)
+  pushChain = run.catch(() => undefined)
+  return run
+}
+
+/** Sends every sheet changed on this device, oldest day first. Returns the day the server refused (if any); a connection problem is thrown. */
+async function pushUnsent(who: Employee): Promise<string | null> {
+  let problem: string | null = null
+  for (const spec of KINDS) {
+    if (!canRead(spec, who)) continue
+    const unsent = (await spec.table.filter(hasUnsent).toArray()).sort((a, b) => spec.dateOf(a).localeCompare(spec.dateOf(b)))
+    for (const doc of unsent) {
+      try {
+        await pushSheet(spec, doc, who)
+      } catch (e) {
+        if (e instanceof SyncError && e.transient) throw e
+        // Refused by the server for a reason other than the connection: keep it here, report it, and carry on with the rest.
+        console.error(`sync: ${spec.kind} ${spec.dateOf(doc)} refused`, e)
+        problem = spec.dateOf(doc)
+      }
+    }
+  }
+  return problem
+}
+
 async function round(): Promise<void> {
   if (!me) return
   const who = me
@@ -427,21 +457,7 @@ async function round(): Promise<void> {
   let problem: string | null = null
   try {
     // 1. Send what changed here, oldest day first.
-    for (const spec of KINDS) {
-      if (!canRead(spec, who)) continue
-      const unsent = (await spec.table.filter(hasUnsent).toArray()).sort((a, b) => spec.dateOf(a).localeCompare(spec.dateOf(b)))
-      for (const doc of unsent) {
-        try {
-          await pushSheet(spec, doc, who)
-        } catch (e) {
-          if (e instanceof SyncError && e.transient) throw e
-          // Refused by the server for a reason other than the connection: keep it here, report it,
-          // and carry on with the rest.
-          console.error(`sync: ${spec.kind} ${spec.dateOf(doc)} refused`, e)
-          problem = spec.dateOf(doc)
-        }
-      }
-    }
+    problem = await withPushLock(() => pushUnsent(who))
     // 2. Bring back what changed elsewhere. The lists (people, generators, zones...) rarely change and
     //    every edit to them refreshes them at once, so they are re-read every couple of minutes only.
     if (Date.now() - lastReferenceAt > REFERENCE_EVERY_MS) {
@@ -502,6 +518,11 @@ function schedule(ms: number) {
 /** Called after every change on this device: sends it a moment later (typing) or at once (send, approve). */
 export function syncSoon(urgent = false) {
   if (isDemo || !me) return
+  // «Send»: the sheet goes up at once, without waiting for the round that may be busy bringing things back.
+  if (urgent && navigator.onLine) {
+    const who = me
+    void withPushLock(() => pushUnsent(who)).catch(() => undefined)
+  }
   if (running) {
     again = true
     return

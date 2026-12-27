@@ -1,7 +1,7 @@
 import { useLiveQuery } from 'dexie-react-hooks'
 import { isDemo } from '../../config'
 import { db } from '../../data/db'
-import { getActions, onActionsSent, runOrQueue } from '../../data/actions'
+import { flushActions, getActions, onActionsSent, runOrQueue } from '../../data/actions'
 import { getSupabase } from '../../data/supabase'
 import { serverNow } from '../../lib/clock'
 import type { WatchIntake, WatchPurpose, WatchStatus } from './model'
@@ -33,15 +33,21 @@ export async function refreshWatches(): Promise<boolean> {
   const { data, error } = await sb.from('watch_intakes').select('*').order('received_at', { ascending: false }).limit(2000).abortSignal(AbortSignal.timeout(15_000))
   if (error || !data) return false
   const rows = (data as WatchRow[]).map(fromRow)
-  await db.transaction('rw', db.watches, async () => {
-    const keep = new Set(rows.map((r) => r.id))
-    const waiting = new Set((await getActions()).filter((a) => a.table === 'watch_intakes').map((a) => a.rowId ?? String(a.row?.id ?? '')))
-    await db.watches.bulkDelete((await db.watches.toArray()).filter((w) => !keep.has(w.id) && !waiting.has(w.id)).map((w) => w.id))
-    await db.watches.bulkPut(rows.filter((r) => !waiting.has(r.id)))
-  })
+  // The queue lives in another table: read it before the transaction (which only covers the watches).
+  const waiting = new Set((await getActions()).filter((a) => a.table === 'watch_intakes').map((a) => a.rowId ?? String(a.row?.id ?? '')))
+  try {
+    await db.transaction('rw', db.watches, async () => {
+      const keep = new Set(rows.map((r) => r.id))
+      await db.watches.bulkDelete((await db.watches.toArray()).filter((w) => !keep.has(w.id) && !waiting.has(w.id)).map((w) => w.id))
+      await db.watches.bulkPut(rows.filter((r) => !waiting.has(r.id)))
+    })
+  } catch { return false }
   return true
 }
 onActionsSent(() => { void refreshWatches() })
+
+/** Sends what is waiting and then reads the list again (the quiet sends do not call the refreshers themselves). */
+const kick = () => { void flushActions().then(() => refreshWatches()).catch(() => undefined) }
 
 export interface NewWatch { customerName: string; customerPhone: string | null; customerArea: string; boardNo: string; watchNo: string; purpose: WatchPurpose; notes: string }
 
@@ -57,9 +63,10 @@ export async function receiveWatch(input: NewWatch): Promise<WatchIntake> {
   await db.watches.put(local)
   if (isDemo) return local
   const row = { id, customer_name: local.customerName, customer_phone: local.customerPhone, customer_area: local.customerArea || null, board_no: local.boardNo || null, watch_no: local.watchNo || null, purpose: input.purpose, notes: local.notes || null, received_at: receivedAt }
-  const how = await runOrQueue({ table: 'watch_intakes', op: 'insert', row, label: `استلام ساعة ${local.customerName}` }, async () => undefined)
-  if (how === 'sent') await refreshWatches()
-  return (await db.watches.get(id)) ?? local
+  // Kept on this device and sent behind the scenes: the form closes at once, never waiting on the line.
+  await runOrQueue({ table: 'watch_intakes', op: 'insert', quiet: true, row, label: `استلام ساعة ${local.customerName}` }, async () => undefined, { background: true })
+  kick()
+  return local
 }
 
 /** A change to a watch: «عند الفحص», the readings of the test, handed back, or fixing what was written. */
@@ -85,14 +92,14 @@ export async function updateWatch(w: WatchIntake, patch: Partial<Pick<WatchIntak
   if (patch.readingAfter !== undefined) row.reading_after = patch.readingAfter
   if (patch.installNote !== undefined) row.install_note = patch.installNote.trim() || null
   if (patch.testNotes !== undefined) row.test_notes = patch.testNotes.trim() || null
-  const how = await runOrQueue({ table: 'watch_intakes', op: 'update', rowId: w.id, row, label: `تعديل ساعة ${w.customerName}` }, async () => undefined)
-  if (how === 'sent') await refreshWatches()
+  await runOrQueue({ table: 'watch_intakes', op: 'update', quiet: true, rowId: w.id, row, label: `تعديل ساعة ${w.customerName}` }, async () => undefined, { background: true })
+  kick()
 }
 
 /** Removes a watch record (also without internet: it goes to the server when the line is back). */
 export async function deleteWatch(w: WatchIntake): Promise<void> {
   await db.watches.delete(w.id)
   if (isDemo) return
-  const how = await runOrQueue({ table: 'watch_intakes', op: 'delete', rowId: w.id, label: `حذف ساعة ${w.customerName}` }, async () => undefined)
-  if (how === 'sent') await refreshWatches()
+  await runOrQueue({ table: 'watch_intakes', op: 'delete', quiet: true, rowId: w.id, label: `حذف ساعة ${w.customerName}` }, async () => undefined, { background: true })
+  kick()
 }

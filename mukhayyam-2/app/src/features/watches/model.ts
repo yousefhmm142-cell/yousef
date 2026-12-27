@@ -2,13 +2,14 @@ import { toISODate, type ISODate } from '../../lib/dates'
 import { issuedLabel } from '../tasks/model'
 
 /** Why the customer brought the watch (a meter). */
-export type WatchPurpose = 'check' | 'new_subscription' | 'replace' | 'other'
+export type WatchPurpose = 'check' | 'new_subscription' | 'replace' | 'faulty' | 'other'
 export type WatchStatus = 'received' | 'testing' | 'tested' | 'installed' | 'delivered'
 
 export const PURPOSES: { key: WatchPurpose; label: string }[] = [
   { key: 'check', label: 'فحص ساعة' },
   { key: 'new_subscription', label: 'مشترك جديد (فحص ثم تركيب)' },
   { key: 'replace', label: 'تبديل ساعة' },
+  { key: 'faulty', label: 'ساعة عطلانة' },
   { key: 'other', label: 'سبب آخر' },
 ]
 export const purposeLabel = (p: WatchPurpose) => PURPOSES.find((x) => x.key === p)?.label ?? 'سبب آخر'

@@ -6475,6 +6475,17 @@ create policy watch_intakes_delete on public.watch_intakes for delete to authent
   using (public.is_manager() or public.has_page('watches'));
 notify pgrst, 'reload schema';
 
+-- ===================== 20261030000065_watch_faulty_purpose.sql =====================
+
+-- =====================================================================
+--  نظام مخيم 2: التحديث 64 · سبب جديد في صفحة الساعات: «ساعة عطلانة»
+--  يُطبَّق تلقائياً مع الرفع. تكراره لا يضر.
+-- =====================================================================
+alter table public.watch_intakes drop constraint if exists watch_intakes_purpose_check;
+alter table public.watch_intakes add constraint watch_intakes_purpose_check
+  check (purpose in ('check', 'new_subscription', 'replace', 'faulty', 'other'));
+notify pgrst, 'reload schema';
+
 -- ===================== seed.sql =====================
 
 -- Mukhayyam 2: starting data taken from the paper forms.
