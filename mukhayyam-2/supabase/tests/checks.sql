@@ -1343,4 +1343,12 @@ select test.ok(test.affected($$delete from watch_intakes where id='00000000-0000
 reset role;
 update employees set pages='{}' where full_name='موظف إداري';
 
+-- Task notifications say what really happened
+reset role;
+select test.ok(public.activity_label('tasks','insert',null,'{"status":"new","number":5}'::jsonb) like 'جهّز%', 'a task prepared without a technician reads «prepared»');
+select test.ok(public.activity_label('tasks','insert',null,'{"status":"sent","number":5,"assignee_id":"00000000-0000-0000-0000-000000000001"}'::jsonb) like 'أرسل%', 'a task created for a technician reads «sent»');
+select test.ok(public.activity_label('tasks','update','{"status":"new","number":5}'::jsonb,'{"status":"sent","number":5,"assignee_id":"00000000-0000-0000-0000-000000000001"}'::jsonb) like 'أعطى لفني%', 'giving a prepared task to a technician reads «gave»');
+select test.ok(public.activity_label('tasks','update','{"status":"sent","assignee_id":"a"}'::jsonb,'{"status":"sent","assignee_id":"b"}'::jsonb) like 'حوّل%', 'moving it to another technician reads «moved»');
+select test.ok(public.activity_label('tasks','update','{"status":"in_progress","number":5}'::jsonb,'{"status":"done","number":5}'::jsonb) like 'أنهى%', 'finishing reads «finished»');
+select test.ok(public.activity_label('tasks','update','{"status":"new","details":"a"}'::jsonb,'{"status":"new","details":"b"}'::jsonb) like 'عدّل المجهّزة%', 'editing a prepared task reads «edited»');
 \echo 'ALL CHECKS PASSED'
