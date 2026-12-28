@@ -232,11 +232,10 @@ export async function returnTaskToWaiting(task: Task): Promise<void> {
   const patch = { assigneeId: null, assigneeIds: [] as string[], status: 'new' as const, sentAt: null, seenAt: null }
   const local = () => db.tasks.update(task.id, patch).then(() => undefined)
   if (isDemo) { await local(); return }
-  const how = await queued(() => runOrQueue(
-    { table: 'tasks', op: 'update', rowId: task.id, row: { assignee_id: null, assignee_ids: [] }, label: `إرجاع المهمة ${task.number} لانتظار فني` },
-    local,
+  await queued(() => runOrQueue(
+    { table: 'tasks', op: 'update', rowId: task.id, row: { assignee_id: null, assignee_ids: [] }, label: `إرجاع المهمة ${task.number} لانتظار فني`, quiet: true },
+    local, { background: true },
   ))
-  if (how === 'sent') await reload(task.id)
 }
 
 /** The office corrects a prepared task (still without a technician) instead of cancelling it and typing it again. */
@@ -250,8 +249,7 @@ export async function updatePreparedTask(task: Task, patch: { typeId: number; de
     subscriber_phone: patch.subscriberPhone || null,
     location_text: patch.location.trim() || null,
   }
-  const how = await queued(() => runOrQueue({ table: 'tasks', op: 'update', rowId: task.id, row, label: `تعديل المهمة ${task.number || ''}`.trim() }, local))
-  if (how === 'sent') await reload(task.id)
+  await queued(() => runOrQueue({ table: 'tasks', op: 'update', rowId: task.id, row, label: `تعديل المهمة ${task.number || ''}`.trim(), quiet: true }, local, { background: true }))
 }
 
 /** Records that the order was handed to WhatsApp or the SMS app; the task becomes "sent". */
@@ -273,11 +271,11 @@ export async function cancelTask(task: Task): Promise<void> {
     await db.tasks.update(task.id, { status: 'cancelled', cancelReason: '', cancelledAt: serverNow().toISOString() })
     return
   }
-  const how = await queued(() => runOrQueue(
-    { table: 'tasks', op: 'update', rowId: task.id, row: { status: 'cancelled', cancel_reason: null }, label: `إلغاء مهمة ${task.number || ''}`.trim() },
+  await queued(() => runOrQueue(
+    { table: 'tasks', op: 'update', rowId: task.id, row: { status: 'cancelled', cancel_reason: null }, label: `إلغاء مهمة ${task.number || ''}`.trim(), quiet: true },
     () => db.tasks.update(task.id, { status: 'cancelled', cancelReason: '', cancelledAt: serverNow().toISOString() }).then(() => undefined),
+    { background: true },
   ))
-  if (how === 'sent') await reload(task.id)
 }
 
 /** The technician has no smartphone: the office marks his task done (also without internet). */
@@ -287,14 +285,28 @@ export async function markDone(task: Task): Promise<void> {
     await db.tasks.update(task.id, { status: 'done', startedAt: task.startedAt ?? now, completedAt: now })
     return
   }
-  const how = await queued(() => runOrQueue(
-    { table: 'tasks', op: 'update', rowId: task.id, row: { status: 'done', device_time: now, recorded_offline: !navigator.onLine }, label: `إنجاز مهمة ${task.number || ''}`.trim() },
+  await queued(() => runOrQueue(
+    { table: 'tasks', op: 'update', rowId: task.id, row: { status: 'done', device_time: now, recorded_offline: !navigator.onLine }, label: `إنجاز مهمة ${task.number || ''}`.trim(), quiet: true },
     () => db.tasks.update(task.id, { status: 'done', startedAt: task.startedAt ?? now, completedAt: now }).then(() => undefined),
+    { background: true },
   ))
-  if (how === 'sent') await reload(task.id)
 }
 
 onActionsSent(refreshTasks)
+
+/**
+ * Keeps the tasks of everyone in step: the server tells this device the moment a task is written, and the list is read again
+ * (only what changed). The timed refresh in the pages stays as the safety net. Returns the function that stops it.
+ */
+export function watchTasksLive(): () => void {
+  const sb = getSupabase()
+  if (isDemo || !sb) return () => {}
+  let nudge: number | undefined
+  const soon = () => { window.clearTimeout(nudge); nudge = window.setTimeout(() => void refreshTasks(), 200) }
+  const ch = sb.channel(`m2-tasks-${crypto.randomUUID()}`).on('postgres_changes', { event: '*', schema: 'public', table: 'tasks' }, soon)
+  try { ch.subscribe() } catch { /* the timed refresh covers it */ }
+  return () => { window.clearTimeout(nudge); void sb.removeChannel(ch) }
+}
 
 /** Reads one task again: from the answer the server already gave to the write, or with one small request. */
 export async function reload(id: string) {

@@ -6553,6 +6553,21 @@ revoke all on function public.activity_label(text,text,jsonb,jsonb) from public,
 insert into public.task_types(name,sort_order) values ('التأكد من قراءة',222)
 on conflict(name) do nothing;
 
+-- ===================== 20261030000069_realtime_tasks_watches.sql =====================
+
+-- Update 68: live screens for tasks and watches (others see a change within a second). Safe to repeat.
+do $$
+declare t text;
+begin
+  if exists (select 1 from pg_publication where pubname = 'supabase_realtime') then
+    foreach t in array array['tasks', 'watch_intakes'] loop
+      if not exists (select 1 from pg_publication_tables where pubname = 'supabase_realtime' and schemaname = 'public' and tablename = t) then
+        execute format('alter publication supabase_realtime add table public.%I', t);
+      end if;
+    end loop;
+  end if;
+end $$;
+
 -- ===================== seed.sql =====================
 
 -- Mukhayyam 2: starting data taken from the paper forms.

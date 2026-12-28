@@ -103,3 +103,14 @@ export async function deleteWatch(w: WatchIntake): Promise<void> {
   await runOrQueue({ table: 'watch_intakes', op: 'delete', quiet: true, rowId: w.id, label: `حذف ساعة ${w.customerName}` }, async () => undefined, { background: true })
   kick()
 }
+
+/** The server tells this device the moment a watch is written by someone else. Returns the function that stops it. */
+export function watchWatchesLive(): () => void {
+  const sb = getSupabase()
+  if (isDemo || !sb) return () => {}
+  let nudge: number | undefined
+  const soon = () => { window.clearTimeout(nudge); nudge = window.setTimeout(() => void refreshWatches(), 200) }
+  const ch = sb.channel(`m2-watches-${crypto.randomUUID()}`).on('postgres_changes', { event: '*', schema: 'public', table: 'watch_intakes' }, soon)
+  try { ch.subscribe() } catch { /* the timed refresh covers it */ }
+  return () => { window.clearTimeout(nudge); void sb.removeChannel(ch) }
+}

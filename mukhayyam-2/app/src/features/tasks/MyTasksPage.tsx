@@ -9,7 +9,7 @@ import { serverNow } from '../../lib/clock'
 import { useDocumentTitle } from '../../lib/useDocumentTitle'
 import { Button, Pill } from '../../ui/primitives'
 import { useToast } from '../../ui/Toast'
-import { refreshTasks, useTasks, useTaskTypes } from './repo'
+import { refreshTasks, useTasks, useTaskTypes, watchTasksLive } from './repo'
 import { isAssignedTo, isSharedTask, isOpen, issuedLabel, taskStatusInfo, type Task } from './model'
 
 export async function actOwnTask(task: Task, employeeId: string, action: 'start' | 'done', notes = '') {
@@ -66,12 +66,14 @@ export function MyTasksPage() {
         })
     }
     load()
+    const stop = watchTasksLive()
     const id = window.setInterval(() => {
       if (document.visibilityState === 'visible') load()
     }, 15000)
     window.addEventListener('online', load)
     return () => {
       alive = false
+      stop()
       window.clearInterval(id)
       window.removeEventListener('online', load)
     }

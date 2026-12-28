@@ -15,7 +15,7 @@ import { downloadExcel } from '../reports/excel'
 import { RangeFilter } from '../sheets/RangeFilter'
 import { SubscriberField } from '../tasks/SubscriberField'
 import { PURPOSES, matchesWatch, purposeLabel, watchStatement, type WatchIntake, type WatchPurpose } from './model'
-import { deleteWatch, receiveWatch, refreshWatches, updateWatch, useWatches } from './repo'
+import { deleteWatch, receiveWatch, refreshWatches, updateWatch, useWatches, watchWatchesLive } from './repo'
 
 const timeFmt = new Intl.DateTimeFormat('ar-EG-u-nu-latn', { hour: 'numeric', minute: '2-digit', hour12: true, timeZone: 'Asia/Gaza' })
 const dayText = (iso: string) => { const d = describeDay(toISODate(new Date(iso))); return `${d.weekday} ${d.date}` }
@@ -39,10 +39,11 @@ export function WatchesPage() {
   // Brings what the others wrote: now, every 20 seconds, and when the page is looked at again.
   useEffect(() => {
     void refreshWatches()
+    const stop = watchWatchesLive()
     const t = window.setInterval(() => void refreshWatches(), 20_000)
     const look = () => { if (document.visibilityState === 'visible') void refreshWatches() }
     document.addEventListener('visibilitychange', look)
-    return () => { window.clearInterval(t); document.removeEventListener('visibilitychange', look) }
+    return () => { stop(); window.clearInterval(t); document.removeEventListener('visibilitychange', look) }
   }, [])
 
   const st = useMemo(() => {

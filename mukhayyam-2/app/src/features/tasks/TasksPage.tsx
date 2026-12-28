@@ -32,7 +32,7 @@ elapsedMinutes,isOpen,
 isOverdue,
 priorityInfo,taskStatusInfo,type Task
 } from './model'
-import { cancelTask,returnTaskToWaiting,refreshTasks,useTasks,useTaskTypes } from './repo'
+import { cancelTask,returnTaskToWaiting,refreshTasks,useTasks,watchTasksLive,useTaskTypes } from './repo'
 import { useTechnicians, GiveDialog, ReassignTaskDialog, NewTaskDialog, TaskDialog } from './TaskDialogs'
 import { EditPreparedDialog,PrepareDialog,SubscribersButton } from './PrepareDialog'
 
@@ -71,8 +71,9 @@ export function TasksPage() {
   // Fresh from the server while this screen is open: a finished task shows up within seconds.
   useEffect(() => {
     void refreshTasks()
+    const stop = watchTasksLive()
     const id = window.setInterval(() => document.visibilityState === 'visible' && void refreshTasks(), 10_000)
-    return () => window.clearInterval(id)
+    return () => { stop(); window.clearInterval(id) }
   }, [])
 
   const today = todayISO()
