@@ -6547,6 +6547,12 @@ begin return case p_table
 end $$;
 revoke all on function public.activity_label(text,text,jsonb,jsonb) from public,anon,authenticated;
 
+-- ===================== 20261030000068_task_type_verify_reading.sql =====================
+
+-- Update 67: new task type «التأكد من قراءة». Safe to repeat.
+insert into public.task_types(name,sort_order) values ('التأكد من قراءة',222)
+on conflict(name) do nothing;
+
 -- ===================== seed.sql =====================
 
 -- Mukhayyam 2: starting data taken from the paper forms.

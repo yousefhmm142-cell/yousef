@@ -12,6 +12,7 @@ const types: TaskType[] = [
   { id: 12, name: 'تنزيل قدرة', isActive: true, sortOrder: 5 },
   { id: 13, name: 'القراءات', isActive: true, sortOrder: 220 },
   { id: 14, name: 'متابعة تحصيل', isActive: true, sortOrder: 221 },
+  { id: 15, name: 'التأكد من قراءة', isActive: true, sortOrder: 222 },
 ]
 
 export async function ensureDemoTasks(technicianIds: string[], managerId: string): Promise<void> {
