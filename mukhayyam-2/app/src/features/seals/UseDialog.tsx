@@ -83,7 +83,7 @@ export function UseDialog({ data, seal, onClose }: { data: SealData; seal?: Seal
     draft.resume()
   }
   const typed = no.replace(/\D/g, '').length >= 6
-  const bad = typed && !found ? 'هذا الرقم غير موجود في أي رول مسجّل.' : found && !found.technicianId && status === 'used' ? (found.status === 'issued' ? 'دفعة هذا الختم بدون اسم بعد: اختر اسمها من «آخر ما صُرف» أولاً.' : 'هذا الختم لم يُصرف لفني بعد.') : null
+  const bad = typed && !found ? 'هذا الرقم غير موجود في أي رول مسجّل.' : null
   const batch = found?.batchId ? data.batches.find((b) => b.id === found.batchId) : null
   // One board can serve several subscribers: they are kept in the same brackets, separated by «، ».
   const subs = subscriber.split(/\s*،\s*/)

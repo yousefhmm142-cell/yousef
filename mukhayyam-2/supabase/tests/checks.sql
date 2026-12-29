@@ -335,7 +335,8 @@ select test.ok((select batch_no from public.seal_batches where technician_id = (
 
 select public.seal_record(181365, 'used', null, 'طبلون 361 إعادة شبك (حمزة الداية)');
 select test.ok((select status || ':' || board_no from public.seals where seal_no = 181365) = 'used:361', 'a used seal keeps its tableau number');
-select test.fails($$select public.seal_record(181310, 'used', null, 'x')$$, 'not_issued:181310', 'a seal still in stock cannot be marked used');
+select public.seal_record(181310, 'used', null, 'طبلون 5 فحص');
+select test.ok((select status='used' and technician_id is null from public.seals where seal_no=181310), 'a seal never issued to a technician can still be recorded as used');
 select public.seal_record(181310, 'damaged', null, 'تالف');
 select test.ok((select status from public.seals where seal_no = 181310) = 'damaged', 'a damaged seal can be marked straight from stock');
 select test.fails($$select public.seal_unissue(array[181365])$$, 'already_used', 'a used seal cannot be taken back');
@@ -480,7 +481,10 @@ reset role; select test.login('مسؤول النظام'); set role authenticated
 select public.seal_add_roll(240101, 240200, '2026-10-30', null);
 select test.ok((public.seal_issue(null, '2026-10-30', array[240101, 240102, 240103], null) ->> 'count') = '3', 'a batch can be prepared without a name');
 select test.ok((select count(*) from public.seals where seal_no in (240101, 240102, 240103) and status = 'issued' and technician_id is null) = 3, 'its seals are issued to no one yet');
-select test.fails($$select public.seal_record(240101, 'used', null, 'طبلون 5')$$, '%not_issued%', 'nothing is recorded on a batch without a name');
+select public.seal_record(240103, 'used', null, 'طبلون 5');
+select test.ok((select status='used' from public.seals where seal_no=240103), 'a seal of a batch without a name can be recorded as used');
+select public.seal_record(240103, 'issued', null, null);
+select test.ok((select status='issued' and batch_id is not null from public.seals where seal_no=240103), 'undoing it returns the seal to its batch');
 select test.fails($$select public.seal_assign_batch((select batch_id from public.seals where seal_no = 240101), (select id from public.employees where full_name = 'مشغّل الموقع'))$$, '%bad_technician%', 'only a technician can take a batch');
 select public.seal_assign_batch((select batch_id from public.seals where seal_no = 240101), (select id from public.employees where full_name = 'قصي الشافعي'));
 select test.ok((select count(*) from public.seals where seal_no in (240101, 240102, 240103) and technician_id = (select id from public.employees where full_name = 'قصي الشافعي')) = 3, 'naming the batch names all its seals');
