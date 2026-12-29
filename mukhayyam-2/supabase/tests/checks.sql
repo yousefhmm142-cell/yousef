@@ -1003,9 +1003,10 @@ select test.fails($$select * from public.task_completion_receipts$$,'%permission
 reset role;
 
 reset role;select test.login('رامي أبو عجوة');set role authenticated;
-select public.seal_issue(null,public.seal_today(),array[8765006],null);
+select public.seal_issue(null,public.seal_today(),array[8765006,8765007],null);
 with x as(insert into tasks(task_type_id,assignee_id,expected_minutes) values(2,(select v from test.ids where k='joint_a'),30) returning id) insert into test.ids select 'linked_unnamed',id from x;
-select test.fails($$select public.task_complete_seals((select v from test.ids where k='linked_unnamed'),array[8765006],'','فصل غاطس','','00000000-0000-0000-0000-000000004609')$$,'%seal_wrong_technician%','an unnamed batch is not treated as a technicians own seals');
+select public.task_complete_seals((select v from test.ids where k='linked_unnamed'),array[8765007],'','فصل غاطس','','00000000-0000-0000-0000-000000004609');
+select test.ok((select status='used' and technician_id=(select v from test.ids where k='joint_a') from seals where seal_no=8765007),'a seal of an unnamed batch finishes a task and takes its technician');
 reset role;
 
 -- ---------- Automatic matching, including old work and work without seals ----------
