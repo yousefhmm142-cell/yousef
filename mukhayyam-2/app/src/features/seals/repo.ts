@@ -272,6 +272,7 @@ interface QueuedOp {
   id: string
   fn: string
   args: Record<string, unknown>
+  quiet?: boolean
   /** A batch made here before the server knew it: the later steps that name it are renamed after sending. */
   tmp?: string
 }
@@ -362,8 +363,8 @@ async function applyLocal(fn: string, args: Record<string, unknown>, opId: strin
   }
 }
 
-async function queueOp<T>(fn: string, args: Record<string, unknown>, notify: boolean): Promise<T> {
-  const op: QueuedOp = { id: crypto.randomUUID(), fn, args }
+async function queueOp<T>(fn: string, args: Record<string, unknown>, notify: boolean, quiet = false): Promise<T> {
+  const op: QueuedOp = { id: crypto.randomUUID(), fn, args, ...(quiet ? { quiet: true } : {}) }
   const done = await applyLocal(fn, args, op.id)
   if (done.tmp) op.tmp = done.tmp
   await locked(async () => setMeta(QUEUE, [...(await getSealQueue()), op]))
@@ -397,6 +398,8 @@ async function call<T>(fn: string, args: Record<string, unknown>): Promise<T> {
   if (!navigator.onLine) return queueOp<T>(fn, args, true)
   // Earlier things still waiting: this one goes behind them, so the order stays as written.
   if (waiting) return queueOp<T>(fn, args, false)
+  // One seal written: kept here and shown at once, sent behind the scenes (no waiting on the line, no «uploading»).
+  if (LIGHT.has(fn)) return queueOp<T>(fn, args, false, true)
   try {
     return await send<T>(fn, args)
   } catch (e) {
@@ -425,7 +428,7 @@ export function flushSealQueue(): Promise<void> {
         if (code === 'offline' || code === 'not_installed' || code === 'unknown') break
         if (!(await rememberRejected({ source:'seals', id:op.id, label:op.fn==='seal_finish_task' ? 'تسجيل ختم وإنجاز مهمة' : op.fn==='seal_issue' ? 'صرف دفعة أختام' : op.fn==='seal_record' ? 'تسجيل شغل ختم' : 'تعديل أختام', code, payload:{ fn:op.fn,args:op.args } }))) { say('سجل العمليات المرفوضة ممتلئ. راجعه من حسابي؛ العملية بعدها بالطابور.','danger'); break }
         refused++
-      } else sent++
+      } else if (!op.quiet) sent++
       const real = op.tmp && !res.error ? (res.data as { batch_id?: string } | null)?.batch_id : undefined
       await locked(async () => {
         const rest = (await getSealQueue()).filter((o) => o.id !== op.id)
