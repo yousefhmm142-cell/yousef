@@ -399,13 +399,7 @@ async function call<T>(fn: string, args: Record<string, unknown>): Promise<T> {
   // Earlier things still waiting: this one goes behind them, so the order stays as written.
   if (waiting) return queueOp<T>(fn, args, false)
   // One seal written: kept here and shown at once, sent behind the scenes (no waiting on the line, no «uploading»).
-  if (LIGHT.has(fn)) return queueOp<T>(fn, args, false, true)
-  try {
-    return await send<T>(fn, args)
-  } catch (e) {
-    if (e instanceof SealError && e.code === 'offline') return queueOp<T>(fn, args, true)
-    throw e
-  }
+  return queueOp<T>(fn, args, false, true)
 }
 
 let flushing: Promise<void> | null = null

@@ -194,9 +194,12 @@ export async function setJobTitle(id: string, title: string): Promise<void> {
     return
   }
   const sb = online()
+  // Shown at once; the server's answer follows (and puts the old value back if it says no).
+  const before = await db.employees.get(id)
+  await db.employees.update(id, { jobTitle: text || null })
   const res = await sb.rpc('admin_set_profile', { p_id: id, p_job_title: text, p_wa_code: null })
-  if (res.error) failFrom(res.error, res.status)
-  await refresh()
+  if (res.error) { await db.employees.update(id, { jobTitle: before?.jobTitle ?? null }); failFrom(res.error, res.status) }
+  void refresh()
 }
 
 /** Gives or takes away the seals pages for one person (manager and admin only; the server checks). */
@@ -206,9 +209,11 @@ export async function setSealsAccess(id: string, value: boolean): Promise<void> 
     return
   }
   const sb = online()
+  const before = await db.employees.get(id)
+  await db.employees.update(id, { canSeals: value })
   const res = await sb.rpc('admin_set_seals_access', { p_id: id, p_value: value })
-  if (res.error) failFrom(res.error, res.status)
-  await refresh()
+  if (res.error) { await db.employees.update(id, { canSeals: before?.canSeals ?? false }); failFrom(res.error, res.status) }
+  void refresh()
 }
 
 /** The branch manager deletes a person: they leave the lists and wait in the trash. */
@@ -239,9 +244,11 @@ export async function setPages(id: string, pages: string[]): Promise<void> {
     return
   }
   const sb = online()
+  const before = await db.employees.get(id)
+  await db.employees.update(id, { pages })
   const res = await sb.rpc('admin_set_pages', { p_id: id, p_pages: pages })
-  if (res.error) failFrom(res.error, res.status)
-  await refresh()
+  if (res.error) { await db.employees.update(id, { pages: before?.pages ?? [] }); failFrom(res.error, res.status) }
+  void refresh()
 }
 
 // ---------- First run (real mode) ----------

@@ -98,6 +98,7 @@ export function GiveDialog({ task, technicians, typeName, zoneName, onClose, fro
   const request=useRef<string|null>(null)
   const saved=useRef<Task|null>(null)
   const [locked,setLocked]=useState(false)
+  const sending = useRef(false)
   const [priority, setPriority] = useState<TaskPriority>(task.priority)
   const [expected, setExpected] = useState(task.expectedMinutes)
   const [busy, setBusy] = useState<Channel | 'cancel' | null>(null)
@@ -112,18 +113,21 @@ export function GiveDialog({ task, technicians, typeName, zoneName, onClose, fro
     if (!tech) return setError('اختر الفني.')
     const missing=selected.find(t=>!t.phone)
     if (missing) return setError(`لا يوجد رقم جوال لـ ${missing.fullName}. أضفه من الإعدادات.`)
-    setBusy(channel)
+    if (sending.current) return
+    sending.current = true
     setError(null)
+    onClose()
+    toast('جاري الإرسال…')
+    void (async () => {
     try {
       const next = saved.current ?? await (fromPreparation ? assignFromPreparation(task, assigneeIds, priority, expected) : assignTask(task, tech.id, priority, expected,assigneeIds))
       saved.current=next;setLocked(true)
       const via = shared && channel==='sms' ? await sendSharedOrder(next,request) : await sendOrder(next, channel, { ...tech, phone: tech.phone! }, { type: typeName(next.typeId), zone: zoneName(next.zoneId) }, isManagerRole(me.role))
       toast(via==='already' ? 'الرسالة مُرسلة للفنيين من قبل، ما كرّرنا الإرسال.' : `أُرسلت المهمة ${next.number} إلى ${selectedNames}${via === 'company' ? ' · SMS من اشتراك الشركة' : ''}`)
-      onClose()
     } catch (e) {
-      setError(errText(e))
-      setBusy(null)
+      toast(errText(e), 'danger')
     }
+    })()
   }
 
   async function cancel() {
@@ -217,6 +221,7 @@ export function NewTaskDialog({ technicians, onClose, typeName, zoneName }: {
   const request=useRef<string|null>(null)
   const saved=useRef<Task|null>(null)
   const [locked,setLocked]=useState(false)
+  const sending = useRef(false)
   const [subscriberDetails, setSubscriberDetails] = useState('')
   const [areaDetails, setAreaDetails] = useState('')
   const details = areaTask ? areaDetails : subscriberDetails
@@ -236,7 +241,7 @@ export function NewTaskDialog({ technicians, onClose, typeName, zoneName }: {
     setExpectedRaw(typicalMinutes(allTasks ?? [], typeId) ?? 30)
   }, [typeId, allTasks])
   const [error, setError] = useState<string | null>(null)
-  const [busy, setBusy] = useState<Channel | null>(null)
+  const [busy] = useState<Channel | null>(null)
 
   const selected=assigneeIds.map(id=>technicians.find(t=>t.id===id)).filter((p):p is Employee=>!!p)
   const tech=selected[0]
@@ -252,8 +257,13 @@ export function NewTaskDialog({ technicians, onClose, typeName, zoneName }: {
     const missing=selected.find(t=>!t.phone)
     if (missing) return setError(`لا يوجد رقم جوال لـ ${missing.fullName}. أضفه من الإعدادات.`)
     if (!areaTask && subscriberPhone && !isValidPhone(subscriberPhone)) return setError('رقم المشترك 10 خانات ويبدأ بـ 059 أو 056.')
-    setBusy(channel)
+    // The form closes at once; the task is written and sent behind it, and the answer comes as a message.
+    if (sending.current) return
+    sending.current = true
     setError(null)
+    onClose()
+    toast('جاري الإرسال…')
+    void (async () => {
     try {
       const task = saved.current ?? await createTask(
         { typeId, assigneeId: tech.id, assigneeIds, details: [extraTypes.map((x) => activeTypes.find((t) => t.id === x)?.name ?? '').filter(Boolean).join(' + '), details.trim()].filter(Boolean).join(' · '), subscriberName: areaTask ? '' : subscriberName, subscriberPhone: areaTask ? null : subscriberPhone || null, zoneId: null, location: areaTask ? areaLocation : [place, location.trim()].filter(Boolean).join(' · '), priority, expectedMinutes: expected },
@@ -262,11 +272,10 @@ export function NewTaskDialog({ technicians, onClose, typeName, zoneName }: {
       saved.current=task;setLocked(true)
       const via = shared && channel==='sms' ? await sendSharedOrder(task,request) : await sendOrder(task, channel, { ...tech, phone: tech.phone! }, { type: typeName(task.typeId), zone: zoneName(task.zoneId) }, isManagerRole(me.role))
       toast(via==='already' ? 'الرسالة مُرسلة للفنيين من قبل، ما كرّرنا الإرسال.' : `أُرسلت المهمة ${task.number} إلى ${selectedNames}${via === 'company' ? ' · SMS من اشتراك الشركة' : ''}`)
-      onClose()
     } catch (e) {
-      setError(errText(e))
-      setBusy(null)
+      toast(errText(e), 'danger')
     }
+    })()
   }
 
   const locationRows: [string, ReactNode][] = areaTask ? [['المناطق', areaLocation]] : [
