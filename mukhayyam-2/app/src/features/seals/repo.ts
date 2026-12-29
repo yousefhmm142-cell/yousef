@@ -91,14 +91,23 @@ function readSeals(): Promise<void> {
   loading = (async () => {
     let cursor = await getMeta<string>(CURSOR)
     // Rolls and batches are few: read them whole, so a deleted one disappears here too.
-    const [rolls, batches, counted] = await Promise.all([
-      sb.from('seal_rolls').select('*').order('from_no'),
-      sb.from('seal_batches').select('*'),
+    // The server answers at most 1000 rows a request: read the lists page by page, or the rest would look «missing»
+    // (their seals then show as «in stock / damaged before issue» although a technician holds them).
+    const all = async <T,>(table: string, order: string): Promise<T[] | null> => {
+      const out: T[] = []
+      for (let from = 0; ; from += PAGE) {
+        const { data, error } = await sb.from(table).select('*').order(order).order('id').range(from, from + PAGE - 1)
+        if (error) return null
+        out.push(...((data ?? []) as T[]))
+        if ((data?.length ?? 0) < PAGE) return out
+      }
+    }
+    const [rollRows, batchRows, counted] = await Promise.all([
+      all<RollRow>('seal_rolls', 'from_no'),
+      all<BatchRow>('seal_batches', 'batch_no'),
       sb.from('seals').select('seal_no', { count: 'exact', head: true }),
     ])
-    if (rolls.error || batches.error || counted.error) return
-    const rollRows = (rolls.data ?? []) as RollRow[]
-    const batchRows = (batches.data ?? []) as BatchRow[]
+    if (!rollRows || !batchRows || counted.error) return
 
     const changed: SealRow[] = []
     // Every seal of every roll should be here; if the count is off for any reason, read everything again.
@@ -363,10 +372,20 @@ async function queueOp<T>(fn: string, args: Record<string, unknown>, notify: boo
   return done.result as T
 }
 
+/** One seal written (used / damaged / lost / finished with a task): small enough to show at once and read back behind the scenes. */
+const LIGHT = new Set(['seal_record', 'seal_record_task', 'seal_finish_task'])
+
 async function send<T>(fn: string, args: Record<string, unknown>): Promise<T> {
   const sb = client()
   const res = await sb.rpc(fn, args).abortSignal(AbortSignal.timeout(SEND_LIMIT_MS))
   if (res.error) fail(res.error, res.status)
+  if (LIGHT.has(fn) && !isDemo) {
+    // The save is done on the server: show it here now, tell the others now, and bring the server's copy afterwards.
+    await applyLocal(fn, args, 'now').catch(() => undefined)
+    announce()
+    void refreshSeals(true).catch(() => undefined)
+    return res.data as T
+  }
   await refreshSeals(true)
   announce()
   return res.data as T
