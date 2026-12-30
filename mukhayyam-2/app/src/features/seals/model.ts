@@ -365,6 +365,17 @@ export function searchSeals(data: SealData, query: string, filters: SearchFilter
   return { groups: list, matches }
 }
 
+/**
+ * The heading of a roll's seals that are in no batch. It says «damaged / lost» only when one of them
+ * really is: most are simply still in the stock, or were written on without a batch.
+ */
+export function looseTitle(seals: Seal[]): string {
+  const out = seals.filter((s) => s.status !== 'in_stock')
+  if (!out.length) return 'في المخزن'
+  const gone = out.every((s) => s.status === 'damaged') ? 'تالف قبل الصرف' : out.every((s) => s.status === 'damaged' || s.status === 'lost') ? 'تالف أو ضائع قبل الصرف' : 'أختام بدون دفعة'
+  return out.length < seals.length ? `في المخزن / ${gone}` : gone
+}
+
 // ---------- Counting ----------
 export interface RollStats {
   total: number

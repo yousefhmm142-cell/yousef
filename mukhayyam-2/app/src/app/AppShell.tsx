@@ -1,4 +1,5 @@
 import { RejectedNotice } from '../ui/RejectedNotice'
+import { SealsWaiting } from '../ui/SealsWaiting'
 import { PullToRefresh } from '../ui/fx/PullToRefresh'
 import { Ellipsis, Search, Settings, UserRound } from 'lucide-react'
 import { useLayoutEffect, useRef, useState } from 'react'
@@ -93,6 +94,7 @@ export function AppShell() {
         <GlobalSearch />
         <SyncNotice />
         <RejectedNotice />
+        <SealsWaiting />
 
         <PullToRefresh><main className="page stage glass" id="main" data-section={pathname.startsWith('/seals') ? 'seals' : undefined}>
           <div key={pathname} className="page-enter"><Outlet /></div>

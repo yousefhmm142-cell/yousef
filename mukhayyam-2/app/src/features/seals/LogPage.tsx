@@ -9,7 +9,7 @@ import { Button } from '../../ui/primitives'
 import { useToast } from '../../ui/Toast'
 import { UseDialog } from './dialogs'
 import { downloadUsageLog } from './excel'
-import { hasQuery, noFilters, ordinalWord, listedTechnicians, searchSeals, totals, type GroupSort, type Seal, type SealData, type SearchFilters } from './model'
+import { hasQuery, looseTitle, noFilters, ordinalWord, listedTechnicians, searchSeals, totals, type GroupSort, type Seal, type SealData, type SearchFilters } from './model'
 import { dayLabel, SealPill, SealsLoading, SealsTabs, StatusPill, TechNav } from './parts'
 import { refreshSeals, useSealData, useSealsLive, useSealsReady } from './repo'
 
@@ -202,7 +202,7 @@ export function SealLogPage() {
               {result.groups.slice(0, limit).map((g) => (
                 <article key={g.key} className="group-card card">
                   <div className="batch-head log-batch-head">
-                    <b>{g.batch ? `الدفعة ${g.batch.label?.trim() || ordinalWord(g.batch.batchNo)}` : 'في المخزن / تالف قبل الصرف'}</b>
+                    <b>{g.batch ? `الدفعة ${g.batch.label?.trim() || ordinalWord(g.batch.batchNo)}` : looseTitle(g.seals)}</b>
                     {g.technicianId && <span className="tech">{data.names.get(g.technicianId) ?? '—'}</span>}
                     <span className="muted num">{g.roll.fromNo}–{g.roll.toNo}</span>
                     <span className="grow" />

@@ -4,6 +4,7 @@ import { useLiveQuery } from 'dexie-react-hooks'
 import { Link } from 'react-router'
 import { useEmployee } from '../auth/AuthProvider'
 import { rejectedWrites, dismissRejected } from '../data/rejected'
+import { resendSealWrite } from '../features/seals/repo'
 import { saveFile } from '../lib/saveFile'
 import { useConfirm } from './Confirm'
 import { Button } from './primitives'
@@ -106,6 +107,32 @@ export function RejectedWrites() {
                   <Link className="btn" to={route}>
                     افتح الصفحة
                   </Link>
+                  {row.source === 'seals' && (
+                    <Button
+                      variant="secondary"
+                      onClick={() =>
+                        void (async () => {
+                          if (
+                            !(await confirm({
+                              title: 'تنبعت العملية من جديد؟',
+                              message: 'إذا قبلها الخادم بتحل محل اللي مسجّل على هالأختام هلأ، وبتبين عند الكل.',
+                              confirmLabel: 'ابعتها',
+                            }))
+                          )
+                            return
+                          try {
+                            await resendSealWrite(String(row.payload.fn), (row.payload.args ?? {}) as Record<string, unknown>)
+                            await dismissRejected(me.id, row.id, row.source)
+                            toast('رجعت للإرسال')
+                          } catch {
+                            toast('تعذّر إرسالها. سجّلها من صفحة الأختام.', 'danger')
+                          }
+                        })()
+                      }
+                    >
+                      ابعتها من جديد
+                    </Button>
+                  )}
                   <Button
                     variant="ghost"
                     onClick={() =>

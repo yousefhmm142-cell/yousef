@@ -18,6 +18,7 @@ export class SealError extends Error {
 }
 
 const isoDate = (d: string | null) => d ?? null
+const sameSeal = (a: Seal | undefined, b: Seal) => !!a && (Object.keys(b) as (keyof Seal)[]).every((k) => (a[k] ?? null) === (b[k] ?? null))
 
 interface SealRow {
   task_id?: string | null
@@ -58,7 +59,13 @@ function client() {
 }
 
 const SEAL_COLS = 'seal_no,roll_id,status,batch_id,batch_pos,technician_id,issued_on,used_on,details,board_no,task_id,updated_at'
-const CURSOR = 'pull:seals'
+// «2»: every device reads all its seals once again after this update, to drop what older versions left wrong.
+const CURSOR = 'pull:seals2'
+const CURSOR_SEEN = 'pull:seals2:at'
+// A write that began earlier can be saved a moment after a newer one was read: look back a little
+// for a while after anything changed.
+const LOOK_BACK_MS = 60_000
+const LOOK_BACK_FOR_MS = 120_000
 const READY = 'seals:ready'
 const PAGE = 1000
 let loading: Promise<void> | null = null
@@ -89,10 +96,39 @@ function readSeals(): Promise<void> {
   if (!sb || !navigator.onLine) return Promise.resolve()
   if (loading) return loading
   loading = (async () => {
-    let cursor = await getMeta<string>(CURSOR)
-    // Rolls and batches are few: read them whole, so a deleted one disappears here too.
-    // The server answers at most 1000 rows a request: read the lists page by page, or the rest would look «missing»
-    // (their seals then show as «in stock / damaged before issue» although a technician holds them).
+    const mark = doubted
+    let cursor = mark === answered ? await getMeta<string>(CURSOR) : undefined
+    const stillOut = () => sb.from('seals').select('seal_no', { count: 'exact', head: true }).eq('status', 'issued')
+    const [every, open] = await Promise.all([sb.from('seals').select('seal_no', { count: 'exact', head: true }), stillOut()])
+    if (every.error || open.error || every.count === null) return
+    const total = every.count
+    // Every seal of every roll should be here; if the count is off for any reason, read everything again.
+    if (cursor && (await db.seals.count()) !== total) cursor = undefined
+    const full = !cursor
+
+    const changed: SealRow[] = []
+    // The server answers at most 1000 rows a request: read page by page.
+    if (full) {
+      const pages = await Promise.all(
+        Array.from({ length: Math.ceil(total / PAGE) }, (_, i) => sb.from('seals').select(SEAL_COLS).order('seal_no').range(i * PAGE, i * PAGE + PAGE - 1)),
+      )
+      if (pages.some((r) => r.error)) return
+      for (const r of pages) changed.push(...((r.data ?? []) as SealRow[]))
+      changed.sort((a, b) => a.updated_at.localeCompare(b.updated_at))
+    } else {
+      const seen = (await getMeta<number>(CURSOR_SEEN)) ?? 0
+      const from = Date.now() - seen < LOOK_BACK_FOR_MS ? new Date(Date.parse(cursor!) - LOOK_BACK_MS).toISOString() : cursor!
+      for (let at = 0; ; at += PAGE) {
+        const { data, error } = await sb.from('seals').select(SEAL_COLS).gte('updated_at', from).order('updated_at', { ascending: true }).order('seal_no').range(at, at + PAGE - 1)
+        if (error) return
+        changed.push(...((data ?? []) as SealRow[]))
+        if ((data?.length ?? 0) < PAGE) break
+      }
+    }
+
+    // Rolls and batches are read after the seals, never before: a batch is saved no later than its
+    // seals, so every seal read above has its batch in this list.
+    // Few rows, read whole (page by page), so a deleted one disappears here too.
     const all = async <T,>(table: string, order: string): Promise<T[] | null> => {
       const out: T[] = []
       for (let from = 0; ; from += PAGE) {
@@ -102,46 +138,24 @@ function readSeals(): Promise<void> {
         if ((data?.length ?? 0) < PAGE) return out
       }
     }
-    const [rollRows, batchRows, counted] = await Promise.all([
-      all<RollRow>('seal_rolls', 'from_no'),
-      all<BatchRow>('seal_batches', 'batch_no'),
-      sb.from('seals').select('seal_no', { count: 'exact', head: true }),
-    ])
-    if (!rollRows || !batchRows || counted.error) return
-
-    const changed: SealRow[] = []
-    // Every seal of every roll should be here; if the count is off for any reason, read everything again.
-    const total = counted.count ?? rollRows.reduce((n, r) => n + (r.to_no - r.from_no + 1), 0)
-    const heal = !!cursor && (await db.seals.count()) !== total
-    if (heal) cursor = undefined
-    if (!cursor) {
-      const pages = await Promise.all(
-        Array.from({ length: Math.ceil(total / PAGE) }, (_, i) => sb.from('seals').select(SEAL_COLS).order('seal_no').range(i * PAGE, i * PAGE + PAGE - 1)),
-      )
-      if (pages.some((r) => r.error)) return
-      for (const r of pages) changed.push(...((r.data ?? []) as SealRow[]))
-      changed.sort((a, b) => a.updated_at.localeCompare(b.updated_at))
-    } else {
-      for (;;) {
-        let q = sb.from('seals').select(SEAL_COLS).order('updated_at', { ascending: true }).order('seal_no').limit(PAGE)
-        if (cursor) q = q.gte('updated_at', cursor)
-        const { data, error } = await q
-        if (error) return
-        const rows = (data ?? []) as SealRow[]
-        changed.push(...rows)
-        const last = rows.at(-1)?.updated_at
-        if (rows.length < PAGE || !last || last === cursor) break
-        cursor = last
-      }
-    }
+    const [rollRows, batchRows] = await Promise.all([all<RollRow>('seal_rolls', 'from_no'), all<BatchRow>('seal_batches', 'batch_no')])
+    if (!rollRows || !batchRows) return
 
     const rollsNow = rollRows.map((r): SealRoll => ({ id: r.id, fromNo: r.from_no, toNo: r.to_no, receivedOn: r.received_on, note: r.note ?? '', headerText: r.header_text ?? null, sheetLabel: r.sheet_label ?? null, sheetPos: r.sheet_pos ?? null, sheetCol: r.sheet_col ?? null, sheetWidth: r.sheet_width == null ? null : Number(r.sheet_width), sheetTab: r.sheet_tab ?? null }))
     const batchesNow = batchRows.map((b): SealBatch => ({ id: b.id, rollId: b.roll_id, batchNo: b.batch_no, technicianId: b.technician_id, issuedOn: b.issued_on, note: b.note ?? '', originalSeals: b.original_seals ?? null, blockFrom: b.block_from ?? null, blockOrd: b.block_ord ?? null, label: b.label ?? null, usageOrd: b.usage_ord ?? null, usageFill: b.usage_fill ?? null }))
     const rollStamp = stamp(rollsNow)
     const batchStamp = stamp(batchesNow)
     const [oldRoll, oldBatch] = await Promise.all([getMeta<string>('seals:rolls'), getMeta<string>('seals:batches')])
-    const rollsChanged = rollStamp !== oldRoll
-    const batchesChanged = batchStamp !== oldBatch
+    const rollsChanged = full || rollStamp !== oldRoll
+    const batchesChanged = full || batchStamp !== oldBatch
+
+    // Only what really differs is written, so a look that found nothing new does not redraw the page.
+    const read = changed.map(sealFromRow)
+    let fresh = read
+    if (!full && read.length) {
+      const had = await db.seals.bulkGet(read.map((r) => r.sealNo))
+      fresh = read.filter((r, i) => !sameSeal(had[i], r))
+    }
 
     await db.transaction('rw', db.sealRolls, db.sealBatches, db.seals, db.meta, async () => {
       if (rollsChanged) {
@@ -154,25 +168,52 @@ function readSeals(): Promise<void> {
         await db.sealBatches.bulkPut(batchesNow)
         await setMeta('seals:batches', batchStamp)
       }
-      if (heal) await db.seals.clear()
-      if (changed.length) await db.seals.bulkPut(changed.map(sealFromRow))
-      if (rollsChanged || batchesChanged) {
-        // Seals of a roll that no longer exists, and seals whose batch was removed.
+      if (full) await db.seals.clear()
+      if (fresh.length) await db.seals.bulkPut(fresh)
+      if (rollsChanged) {
+        // Seals of a roll that no longer exists.
         const rollIds = new Set(rollRows.map((r) => r.id))
-        const batchIds = new Set(batchRows.map((b) => b.id))
         const gone = (await db.seals.toArray()).filter((s) => !rollIds.has(s.rollId)).map((s) => s.sealNo)
         if (gone.length) await db.seals.bulkDelete(gone)
-        const orphans = (await db.seals.where('batchId').notEqual('').toArray()).filter((s) => s.batchId && !batchIds.has(s.batchId))
-        if (orphans.length) await db.seals.bulkPut(orphans.map((s) => ({ ...s, batchId: null })))
       }
       const newest = changed.at(-1)?.updated_at
-      if (newest) await setMeta(CURSOR, newest)
+      if (newest) {
+        // Compared as times: the looked-back read can end on the same newest row again and again.
+        const before = await getMeta<string>(CURSOR)
+        if (full || !before || Date.parse(newest) > Date.parse(before)) {
+          await setMeta(CURSOR, newest)
+          await setMeta(CURSOR_SEEN, Date.now())
+        }
+      }
+      // What is written here and not sent yet stays on the screen over the server's copy.
+      if (fresh.length || batchesChanged) for (const op of await getSealQueue()) await applyLocal(op.fn, op.args, op.id)
       await setMeta(READY, true)
     })
+    answered = mark
+    // The last check: as many seals still out here as on the server. If not (and nothing is waiting to
+    // be sent), something was missed: read everything again. Counted twice, as others may be writing.
+    if (!full && (await getSealQueue()).length === 0) {
+      const here = await db.seals.where('status').equals('issued').count()
+      if (open.count !== null && here !== open.count) {
+        const now = await stillOut()
+        if (!now.error && now.count !== null && now.count !== here) {
+          await forgetRead()
+          refreshSoon()
+        }
+      }
+    }
   })().finally(() => {
     loading = null
   })
   return loading
+}
+
+/** Read everything again on the next look: used when the server refused something shown here. */
+let doubted = 0
+let answered = 0
+async function forgetRead() {
+  doubted++
+  await setMeta(CURSOR, '')
 }
 
 /** False until the seals have been read from the server once on this device. */
@@ -228,7 +269,7 @@ export function useSealsLive() {
   useEffect(() => {
     void refreshSeals()
     if (listeners++ === 0) openChannel()
-    const id = window.setInterval(() => document.visibilityState === 'visible' && void refreshSeals(), 8_000)
+    const id = window.setInterval(() => document.visibilityState === 'visible' && void refreshSeals(), 5_000)
     const wake = () => document.visibilityState === 'visible' && void refreshSeals()
     document.addEventListener('visibilitychange', wake)
     window.addEventListener('online', wake)
@@ -279,6 +320,9 @@ interface QueuedOp {
   fn: string
   args: Record<string, unknown>
   quiet?: boolean
+  at?: number
+  /** The server answered this one with a passing fault; it stays first and is tried again. */
+  fault?: string
   /** A batch made here before the server knew it: the later steps that name it are renamed after sending. */
   tmp?: string
 }
@@ -324,9 +368,9 @@ async function applyLocal(fn: string, args: Record<string, unknown>, opId: strin
     case 'seal_issue': {
       const first = await db.seals.get(nums[0]!)
       const rollId = first?.rollId ?? ''
-      const mine = (await db.sealBatches.where('id').notEqual('').toArray()).filter((b) => b.rollId === rollId)
-      const batchNo = Math.max(0, ...mine.map((b) => b.batchNo)) + 1
       const tmp = `${TMP}${opId}`
+      const mine = (await db.sealBatches.where('id').notEqual('').toArray()).filter((b) => b.rollId === rollId && b.id !== tmp)
+      const batchNo = Math.max(0, ...mine.map((b) => b.batchNo)) + 1
       await db.sealBatches.put({ id: tmp, rollId, batchNo, technicianId: (args.p_technician as string | null) ?? null, issuedOn: args.p_issued_on as string, note: String(args.p_note ?? ''), originalSeals: nums, blockFrom: null, blockOrd: null, label: null, usageOrd: null, usageFill: null })
       await Promise.all(nums.map((n, i) => db.seals.update(n, { status: 'issued', batchId: tmp, batchPos: i + 1, technicianId: (args.p_technician as string | null) ?? null, issuedOn: args.p_issued_on as string, usedOn: null, details: '', boardNo: '' })))
       return { result: { batch_id: tmp, batch_no: batchNo, roll_id: rollId, count: nums.length }, tmp }
@@ -334,7 +378,7 @@ async function applyLocal(fn: string, args: Record<string, unknown>, opId: strin
     case 'seal_add_to_batch': {
       const id = args.p_batch as string
       const b = await db.sealBatches.get(id)
-      const pos = Math.max(0, ...(await db.seals.where('batchId').equals(id).toArray()).map((x) => x.batchPos ?? 0))
+      const pos = Math.max(0, ...(await db.seals.where('batchId').equals(id).toArray()).filter((x) => !nums.includes(x.sealNo)).map((x) => x.batchPos ?? 0))
       await Promise.all(nums.map((n, i) => db.seals.update(n, { status: 'issued', batchId: id, batchPos: pos + i + 1, technicianId: b?.technicianId ?? null, issuedOn: b?.issuedOn ?? null, usedOn: null, details: '', boardNo: '' })))
       if (b) await db.sealBatches.update(id, { originalSeals: null })
       return { result: nums.length }
@@ -370,7 +414,7 @@ async function applyLocal(fn: string, args: Record<string, unknown>, opId: strin
 }
 
 async function queueOp<T>(fn: string, args: Record<string, unknown>, notify: boolean, quiet = false): Promise<T> {
-  const op: QueuedOp = { id: crypto.randomUUID(), fn, args, ...(quiet ? { quiet: true } : {}) }
+  const op: QueuedOp = { id: crypto.randomUUID(), fn, args, at: Date.now(), ...(quiet ? { quiet: true } : {}) }
   const done = await applyLocal(fn, args, op.id)
   if (done.tmp) op.tmp = done.tmp
   await locked(async () => setMeta(QUEUE, [...(await getSealQueue()), op]))
@@ -408,47 +452,84 @@ async function call<T>(fn: string, args: Record<string, unknown>): Promise<T> {
   return queueOp<T>(fn, args, false, true)
 }
 
+const opLabels: Record<string, string> = { seal_finish_task: 'تسجيل ختم وإنجاز مهمة', seal_record_task: 'تسجيل شغل ختم', seal_record: 'تسجيل شغل ختم', seal_issue: 'صرف دفعة أختام' }
+
+/**
+ * Worth trying again later: no line, a busy or broken server, a sign-in being renewed, or the database
+ * not updated yet. Anything else is the server saying no to this change, and saying it again tomorrow.
+ */
+export const passing = (error: { code?: string }, status: number) =>
+  status === 0 || status === 401 || status === 408 || status === 429 || status >= 500 || !error.code || error.code === 'PGRST202' || error.code.startsWith('PGRST3')
+
+/** Writes a refused or re-sent change back into the line. */
+export async function resendSealWrite(fn: string, args: Record<string, unknown>): Promise<void> {
+  if (!OFFLINE_OK.has(fn)) throw new SealError('unknown')
+  await queueOp(fn, args, false)
+}
+
 let flushing: Promise<void> | null = null
-/** Sends what was written without internet, one by one, oldest first. */
+let again = false
+/** Sends what is written here and not on the server yet, one by one, oldest first. */
 export function flushSealQueue(): Promise<void> {
-  if (flushing) return flushing
-  flushing = (async () => {
-    const sb = getSupabase()
-    if (isDemo || !sb || !navigator.onLine) return
-    let sent = 0
-    let refused = 0
-    for (;;) {
-      const op = (await getSealQueue())[0]
-      if (!op) break
-      const res = await sb.rpc(op.fn, op.args).abortSignal(AbortSignal.timeout(SEND_LIMIT_MS * 2))
-      if (res.error) {
-        let code = ''
-        try { fail(res.error, res.status) } catch (e) { code = e instanceof SealError ? e.code : '' }
-        // No internet or the server is busy: keep it and try again later.
-        if (code === 'offline' || code === 'not_installed' || code === 'unknown') break
-        if (!(await rememberRejected({ source:'seals', id:op.id, label:op.fn==='seal_finish_task' ? 'تسجيل ختم وإنجاز مهمة' : op.fn==='seal_issue' ? 'صرف دفعة أختام' : op.fn==='seal_record' ? 'تسجيل شغل ختم' : 'تعديل أختام', code, payload:{ fn:op.fn,args:op.args } }))) { say('سجل العمليات المرفوضة ممتلئ. راجعه من حسابي؛ العملية بعدها بالطابور.','danger'); break }
-        refused++
-      } else if (!op.quiet) sent++
-      const real = op.tmp && !res.error ? (res.data as { batch_id?: string } | null)?.batch_id : undefined
-      await locked(async () => {
-        const rest = (await getSealQueue()).filter((o) => o.id !== op.id)
-        await setMeta(QUEUE, op.tmp && real ? rest.map((o) => (o.args.p_batch === op.tmp ? { ...o, args: { ...o.args, p_batch: real } } : o)) : rest)
-      })
-    }
-    if (sent + refused > 0 && (await getSealQueue()).length === 0) {
-      // The names given here to batches are gone now: the server's own list replaces them.
-      await db.sealBatches.filter((b) => b.id.startsWith(TMP)).delete()
-      await setMeta('seals:batches', '')
-      if (loading) await loading.catch(() => undefined)
-      await readSeals()
-      announce()
-      if (sent > 0) say(`وصل المدير ${sent} ${sent > 10 ? 'عملية' : 'عمليات'} على الأختام`)
-      if (refused > 0) say(`${refused} من عمليات الأختام ما انقبلت (تعارضت مع شي تغيّر). تفاصيلها محفوظة في حسابي.`, 'danger')
-    }
-  })().finally(() => {
+  if (flushing) {
+    // Something was added while sending: go round once more when this round ends.
+    again = true
+    return flushing
+  }
+  flushing = drain().finally(() => {
     flushing = null
+    if (again) {
+      again = false
+      void flushSealQueue()
+    }
   })
   return flushing
+}
+
+async function drain() {
+  const sb = getSupabase()
+  if (isDemo || !sb || !navigator.onLine) return
+  let sent = 0
+  let refused = 0
+  let done = 0
+  for (;;) {
+    const op = (await getSealQueue())[0]
+    if (!op) break
+    const res = await sb.rpc(op.fn, op.args).abortSignal(AbortSignal.timeout(SEND_LIMIT_MS * 2))
+    if (res.error) {
+      if (passing(res.error, res.status)) {
+        const fault = res.status === 0 ? undefined : `${res.status} ${res.error.code ?? ''}`.trim()
+        if (fault !== op.fault) await locked(async () => setMeta(QUEUE, (await getSealQueue()).map((o) => (o.id === op.id ? { ...o, fault } : o))))
+        break
+      }
+      let code = ''
+      try { fail(res.error, res.status) } catch (e) { code = e instanceof SealError ? e.code : '' }
+      if (!(await rememberRejected({ source: 'seals', id: op.id, label: opLabels[op.fn] ?? 'تعديل أختام', code, payload: { fn: op.fn, args: op.args } }))) {
+        say('سجل العمليات المرفوضة ممتلئ. راجعه من حسابي؛ العملية بعدها بالطابور.', 'danger')
+        break
+      }
+      refused++
+    } else {
+      done++
+      if (!op.quiet) sent++
+    }
+    const real = op.tmp && !res.error ? (res.data as { batch_id?: string } | null)?.batch_id : undefined
+    await locked(async () => {
+      const rest = (await getSealQueue()).filter((o) => o.id !== op.id)
+      await setMeta(QUEUE, op.tmp && real ? rest.map((o) => (o.args.p_batch === op.tmp ? { ...o, args: { ...o.args, p_batch: real } } : o)) : rest)
+    })
+    // The screen showed it as done; put back what the server really has.
+    if (res.error) await forgetRead()
+    else announce()
+  }
+  if (done + refused > 0) {
+    if (loading) await loading.catch(() => undefined)
+    // The names given here to batches are gone now: the server's own list replaces them.
+    if ((await getSealQueue()).length === 0) await setMeta('seals:batches', '')
+    await readSeals()
+    if (sent > 0) say(`وصل المدير ${sent} ${sent > 10 ? 'عملية' : 'عمليات'} على الأختام`)
+    if (refused > 0) say(`${refused} من عمليات الأختام ما انقبلت (تعارضت مع شي تغيّر). تفاصيلها محفوظة في حسابي.`, 'danger')
+  }
 }
 
 /** Called once when the app starts: sends what is waiting whenever the internet is back. */
