@@ -176,7 +176,7 @@ function WeekSheet({ data, onOpen }: { data: Data; onOpen(e: Employee, date: ISO
   const thisWeek = all.includes(data.today)
 
   async function fillWeek() {
-    if(!await confirmFill({title:'تعبئة الفراغات في هالأسبوع؟',message:'تسجيل يدوي تقديري: الحضور بين 7:30 و8:30، والانصراف بين 4 و5. لحد اليوم فقط، بدون الجمعة والإجازات والعطل، والسجلات الموجودة بتبقى زي ما هي. الكشف المعروض فقط.',confirmLabel:'تأكيد التعبئة'}))return
+    if(!await confirmFill({title:'تعبئة الفراغات في هالأسبوع؟',message:'تسجيل يدوي تقديري: الحضور بين 7:30 و9:00، والانصراف بين 3:30 و4:30. لحد اليوم فقط، بدون الجمعة والإجازات والعطل، والسجلات الموجودة بتبقى زي ما هي. الكشف المعروض فقط.',confirmLabel:'تأكيد التعبئة'}))return
     setFilling(true)
     try {const n=await fillAttendanceWeek(all[0]!,rows.map(r=>r.e.id));toast(`انضاف ${n} تسجيل يدوي`)}catch{toast('تعذّرت التعبئة؛ ما غيّرنا السجلات الموجودة','danger')}finally{setFilling(false)}
   }

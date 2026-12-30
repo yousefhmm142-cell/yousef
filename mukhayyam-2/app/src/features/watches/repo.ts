@@ -2,6 +2,7 @@ import { useLiveQuery } from 'dexie-react-hooks'
 import { isDemo } from '../../config'
 import { db } from '../../data/db'
 import { flushActions, getActions, onActionsSent, runOrQueue } from '../../data/actions'
+import { allPages } from '../../data/pages'
 import { getSupabase } from '../../data/supabase'
 import { serverNow } from '../../lib/clock'
 import type { WatchIntake, WatchPurpose, WatchStatus } from './model'
@@ -26,13 +27,13 @@ export function useWatches(): WatchIntake[] | undefined {
   return useLiveQuery(async () => (await db.watches.toArray()).sort((a, b) => b.receivedAt.localeCompare(a.receivedAt)), [])
 }
 
-/** Brings the watches from the server (the office has few of them, so all are read). Offline: the copy on this device stays. */
+/** Brings all the watches from the server. Offline: the copy on this device stays. */
 export async function refreshWatches(): Promise<boolean> {
   const sb = getSupabase()
   if (!sb || isDemo || !navigator.onLine) return false
-  const { data, error } = await sb.from('watch_intakes').select('*').order('received_at', { ascending: false }).limit(2000).abortSignal(AbortSignal.timeout(15_000))
-  if (error || !data) return false
-  const rows = (data as WatchRow[]).map(fromRow)
+  const data = await allPages<WatchRow>((from, to) => sb.from('watch_intakes').select('*').order('received_at', { ascending: false }).order('id').range(from, to).abortSignal(AbortSignal.timeout(15_000)))
+  if (!data) return false
+  const rows = data.map(fromRow)
   // The queue lives in another table: read it before the transaction (which only covers the watches).
   const waiting = new Set((await getActions()).filter((a) => a.table === 'watch_intakes').map((a) => a.rowId ?? String(a.row?.id ?? '')))
   try {

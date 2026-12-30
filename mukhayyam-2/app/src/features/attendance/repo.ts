@@ -5,6 +5,7 @@ import { ensureDemoData } from '../../data/demo'
 import { db, getMeta, setMeta, type AttendanceDevice, type AttendancePoint } from '../../data/db'
 import { getSupabase } from '../../data/supabase'
 import { flushActions, getActions, onActionsSent, runOrQueue } from '../../data/actions'
+import { allPages } from '../../data/pages'
 import { serverNow } from '../../lib/clock'
 import { addDays, todayISO, type ISODate } from '../../lib/dates'
 import { SheetStateError } from '../sheets/workflow'
@@ -53,15 +54,16 @@ export async function refreshAttendance(): Promise<void> {
   if (!sb || !navigator.onLine) return
   const since = new Date(Date.now() - 120 * 86_400_000).toISOString()
   const [punches, leaves, holidays, points, devices] = await Promise.all([
-    sb.from('attendance_punches').select('id, employee_id, kind, at, method, reason, recorded_by').gte('at', since).order('at').limit(5000),
+    // Page after page: one request stops at 1000 rows, and this list is oldest first, so this week's scans fell off.
+    allPages<PunchRow>((from, to) => sb.from('attendance_punches').select('id, employee_id, kind, at, method, reason, recorded_by').gte('at', since).order('at').order('id').range(from, to)),
     sb.from('leaves').select('id, employee_id, from_date, to_date, type, notes').gte('to_date', since.slice(0, 10)),
     sb.from('holidays').select('holiday_date, name'),
     sb.from('attendance_points').select('id, name, code, is_active, revoked_at, lat, lng, radius_m, allowed_ips, network_required, free_punch'),
     sb.from('attendance_devices').select('id, employee_id, label, created_at, last_used_at, revoked_at'),
   ])
-  if (punches.error || leaves.error || holidays.error || points.error || devices.error) return
+  if (!punches || leaves.error || holidays.error || points.error || devices.error) return
   await db.transaction('rw', [db.punches, db.leaves, db.holidays, db.attendancePoints, db.attendanceDevices], async () => {
-    await replace(db.punches, (punches.data as PunchRow[]).map(punchFromRow))
+    await replace(db.punches, punches.map(punchFromRow))
     await replace(db.leaves, (leaves.data as LeaveRow[]).map(leaveFromRow))
     await db.holidays.clear()
     await db.holidays.bulkPut((holidays.data as Array<{ holiday_date: string; name: string }>).map((h) => ({ date: h.holiday_date, name: h.name })))
