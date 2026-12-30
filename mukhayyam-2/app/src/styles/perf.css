@@ -9,6 +9,9 @@
   /* The soft background shapes are gradients already: no extra blur, no noise texture. */
   .scene i, .entry-side-bg i { filter: none; }
   .scene .grain, .entry-side-bg .grain { display: none; }
+  /* A background pinned to the window is repainted on every scroll: the same picture on a layer of its own is not. */
+  body { background-image: none; }
+  body::before { content: ''; position: fixed; inset: 0; z-index: -1; pointer-events: none; background: var(--bg-art); }
 }
 :root[data-lite] *, :root[data-lite] *::before, :root[data-lite] *::after, :root[data-lite] ::backdrop { backdrop-filter: none !important; -webkit-backdrop-filter: none !important; }
 :root[data-lite] .scene i, :root[data-lite] .entry-side-bg i { filter: none; }

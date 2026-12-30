@@ -1,9 +1,12 @@
 import { defineConfig } from 'vite'
 import react from '@vitejs/plugin-react'
 import { VitePWA } from 'vite-plugin-pwa'
+import { readFileSync } from 'node:fs'
 
 // Each build has its own id. A different id offers an update after launch.
 const BUILD_ID = new Date().toISOString()
+// One line saying what this update brings: shown in the «new update» bar on the devices. Change it with every release.
+const RELEASE_NOTE = readFileSync(new URL('./release-note.txt', import.meta.url), 'utf8').trim()
 
 export default defineConfig({
   // Older phones (Android 7-9 whose web engine was never updated) must still run the site: write the code the way they read it.
@@ -14,7 +17,7 @@ export default defineConfig({
     {
       name: 'm2-version-file',
       generateBundle() {
-        this.emitFile({ type: 'asset', fileName: 'version.json', source: JSON.stringify({ id: BUILD_ID }) })
+        this.emitFile({ type: 'asset', fileName: 'version.json', source: JSON.stringify({ id: BUILD_ID, note: RELEASE_NOTE }) })
       },
     },
     VitePWA({

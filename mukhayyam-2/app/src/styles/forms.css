@@ -253,6 +253,11 @@
   font-weight: 700; font-size: 0.875rem;
 }
 #m2-update-bar span { flex: 1; min-width: 0; }
+#m2-update-bar b, #m2-update-bar small { display: block; }
+#m2-update-bar small { font-size: 0.8125rem; font-weight: 400; line-height: 1.6; }
+@media (max-width: 520px) { #m2-update-bar { flex-wrap: wrap; } #m2-update-bar span { flex-basis: 100%; } #m2-update-bar button:not(.m2-ub-x) { flex: 1; } }
+/* Room under the page, so the bar never sits on the last button. */
+.has-update-bar #root { padding-bottom: 150px; }
 #m2-update-bar button { flex: none; height: 38px; padding: 0 14px; border-radius: 12px; border: 0; background: var(--brand, #8E1B2B); color: #fff; font: inherit; font-weight: 800; cursor: pointer; }
 #m2-update-bar .m2-ub-x { width: 38px; padding: 0; background: var(--sunken, #eee); color: var(--ink, #1b1b1b); }
 @media (max-width: 760px) { #m2-update-bar { bottom: calc(84px + env(safe-area-inset-bottom)); } }

@@ -15,14 +15,19 @@ let registration: ServiceWorkerRegistration | undefined
 let applying = false
 let checking: Promise<'current' | 'updating' | 'offline' | 'pending'> | undefined
 
+/** What the newest published copy brings, in one line (from its version.json). */
+let releaseNote = ''
+
 async function latestBuild(): Promise<string | null> {
   const controller = new AbortController()
   const timer = window.setTimeout(() => controller.abort(), 8000)
   try {
     const res = await fetch('/version.json', { cache: 'no-store', signal: controller.signal })
     if (!res.ok) return null
-    const body = (await res.json()) as { id?: string }
-    return typeof body.id === 'string' ? body.id : null
+    const body = (await res.json()) as { id?: string; note?: string }
+    if (typeof body.id !== 'string') return null
+    if (body.id !== __BUILD_ID__ && typeof body.note === 'string') showNote(body.note)
+    return body.id
   } catch { return null }
   finally { window.clearTimeout(timer) }
 }
@@ -82,27 +87,41 @@ async function applyUpdate(): Promise<'updating' | 'pending'> {
   })
 }
 
+function showNote(note: string) {
+  releaseNote = note.slice(0, 200)
+  const line = document.querySelector('#m2-update-bar small')
+  if (line && releaseNote) line.textContent = releaseNote
+}
+
 function offerUpdate() {
   if (applying || document.getElementById('m2-update-bar')) return
   const bar = document.createElement('div')
   bar.id = 'm2-update-bar'
   bar.setAttribute('role', 'status')
-  bar.innerHTML = '<span>في تحديث جديد للنظام · حدّث لما تخلص شغلك</span><button type="button">تحديث الآن</button><button type="button" class="m2-ub-x" aria-label="لاحقاً">✕</button>'
+  bar.innerHTML = '<span><b>يتوفر تحديث للنظام</b><small></small></span><button type="button">تحديث الآن</button><button type="button" class="m2-ub-x" aria-label="لاحقاً">✕</button>'
+  const line = bar.querySelector('small')!
+  // textContent, never innerHTML: the note comes from a file on the server.
+  line.textContent = releaseNote || 'حدّث لما تخلص شغلك'
   const button = bar.querySelector('button')!
   button.addEventListener('click', async () => {
     button.disabled = true
     const label = button.textContent
     button.textContent = 'جاري التحديث…'
     const result = await checkNow()
-    if (result === 'current') bar.remove()
+    if (result === 'current') close()
     if (result === 'offline' || result === 'pending') {
-      bar.querySelector('span')!.textContent = result === 'offline' ? 'ما قدرنا نوصل للموقع. جرّب لما يتحسن الاتصال.' : 'التحديث ما كمل. اضغط مرة ثانية.'
+      line.textContent = result === 'offline' ? 'ما قدرنا نوصل للموقع. جرّب لما يتحسن الاتصال.' : 'التحديث ما كمل. اضغط مرة ثانية.'
       button.textContent = label
       button.disabled = false
     }
   })
-  bar.querySelector('.m2-ub-x')!.addEventListener('click', () => bar.remove())
+  function close() {
+    bar.remove()
+    document.documentElement.classList.remove('has-update-bar')
+  }
+  bar.querySelector('.m2-ub-x')!.addEventListener('click', close)
   document.body.appendChild(bar)
+  document.documentElement.classList.add('has-update-bar')
 }
 
 /**
@@ -141,7 +160,10 @@ export function startUpdateChecks() {
   registerSW({
     immediate: true,
     onRegisteredSW(_url, reg) { registration = reg },
-    onNeedRefresh() { offerUpdate() },
+    onNeedRefresh() {
+      offerUpdate()
+      void latestBuild()
+    },
     // Only the tab whose user asked to update reloads, after its new worker takes control.
     onNeedReload() {},
   })
