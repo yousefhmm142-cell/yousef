@@ -36,11 +36,12 @@ export function LoginRoute() {
 
 function Login() {
   useDocumentTitle('تسجيل الدخول')
-  // While the person types, fetch the home screen: it is then there the moment they are in.
-  useEffect(() => { void import('./Home').catch(() => {}) }, [])
   const { signIn } = useAuth()
   const [phone, setPhone] = useState(lastPhone)
   const [pin, setPin] = useState('')
+  // Once the code is being typed, fetch the home screen: it is then there the moment they are in.
+  const typing = pin !== ''
+  useEffect(() => { if (typing) void import('./Home').catch(() => {}) }, [typing])
   const [busy, setBusy] = useState(false)
   const submitting = useRef(false)
   const [error, setError] = useState<AuthErrorCode | null>(null)
