@@ -9,4 +9,9 @@
   try { size = localStorage.getItem('m2-size'); font = localStorage.getItem('m2-font') } catch (e) {}
   if (size) document.documentElement.dataset.size = size
   if (font) document.documentElement.dataset.font = font
+  // A weak phone or a very slow line: perf.css then switches off the heavy effects.
+  var n = navigator, c = n.connection
+  if ((n.deviceMemory && n.deviceMemory <= 4) || (n.hardwareConcurrency && n.hardwareConcurrency <= 4) || (c && (c.saveData || /2g/.test(c.effectiveType || '')))) {
+    document.documentElement.dataset.lite = ''
+  }
 })()

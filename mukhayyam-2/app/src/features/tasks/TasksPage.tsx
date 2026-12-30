@@ -8,7 +8,7 @@ import { useLiveQuery } from 'dexie-react-hooks'
 import { Pencil,Trash2,Undo2,ArrowRightLeft,Search,X,AlarmClock,CalendarClock,CalendarDays,CheckCheck,ChevronLeft,ChevronRight,ListChecks,MapPin,Phone,PhoneIncoming,Plus,Printer,ScrollText,UserRound } from 'lucide-react'
 import { dailyWork,useSealWork } from './sealWork'
 import { fold } from './subscribers'
-import { useEffect,useMemo,useState } from 'react'
+import { useDeferredValue,useEffect,useMemo,useState } from 'react'
 import { useNavigate,useSearchParams } from 'react-router'
 import { TaskArchive } from './TaskArchive'
 import { useConfirm } from '../../ui/Confirm'
@@ -53,7 +53,8 @@ export function TasksPage() {
   // The search box and the open task can come in the link (from the global search).
   const [search,setSearch]=useState(() => new URLSearchParams(location.search).get('q') ?? '')
   const people=useLiveQuery(()=>db.employees.toArray(),[])
-  const taskSearch=useTaskSearch(search,tasks,people,types,zones)
+  // The box answers each letter at once; the list follows when the phone has a moment.
+  const taskSearch=useTaskSearch(useDeferredValue(search),tasks,people,types,zones)
   const searching=!!fold(search)
   // «?view=late» (from the home page's «بدها انتباهك») opens on that list.
   const [picked, setView] = useState<View | null>(() => { const v = new URLSearchParams(location.search).get('view'); return v === 'late' || v === 'open' || v === 'today' || v === 'waiting' || v === 'all' ? v : null })

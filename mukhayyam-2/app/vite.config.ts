@@ -22,6 +22,8 @@ export default defineConfig({
       registerType: 'prompt',
       injectRegister: false,
       includeAssets: ['favicon.png', 'apple-touch-icon.png', 'logo.webp'],
+      // The big install icons are read by the system when installing, not by the pages.
+      includeManifestIcons: false,
       manifest: {
         name: 'مخيم 2 · أبناء فارس أبو زايد',
         short_name: 'مخيم 2',
@@ -43,7 +45,8 @@ export default defineConfig({
       workbox: {
         globPatterns: ['**/*.{js,css,html,woff2,png,webp,svg}'],
         // The Excel library is big and only the manager's reports page uses it: fetched on first use, then kept.
-        globIgnores: ['**/exceljs*.js', '**/mukhayyam2.apk', 'version.json'],
+        // The install icons are read by the system when installing, not by the pages.
+        globIgnores: ['**/exceljs*.js', '**/icon-512.png', '**/icon-maskable-512.png', '**/mukhayyam2.apk', 'version.json'],
         runtimeCaching: [
           {
             urlPattern: /\/assets\/exceljs.*\.js$/,

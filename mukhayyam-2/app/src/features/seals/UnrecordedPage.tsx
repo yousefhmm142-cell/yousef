@@ -1,6 +1,6 @@
 import {CountUp} from '../../ui/fx/CountUp'
 import { AlarmClock, Printer, Search, UserX, X } from 'lucide-react'
-import { useMemo, useState } from 'react'
+import { useDeferredValue, useMemo, useState } from 'react'
 import { isDemo } from '../../config'
 import { describeDay, todayISO } from '../../lib/dates'
 import { useDocumentTitle } from '../../lib/useDocumentTitle'
@@ -60,7 +60,9 @@ export function SealUnrecordedPage() {
   const skipped = useMemo(() => (data ? skippedInBatches(data.seals) : new Set<number>()), [data])
 
   // Each word typed must match: part of the seal number, the technician's name or the batch («الرابعة»).
-  const words = useMemo(() => fold(latinDigits(query)).split(' ').filter(Boolean), [query])
+  // Thousands of seals: the box answers at once, the grouping follows when the phone has a moment.
+  const search = useDeferredValue(query)
+  const words = useMemo(() => fold(latinDigits(search)).split(' ').filter(Boolean), [search])
   const people = useMemo<Person[]>(() => {
     if (!data) return []
     const batchById = new Map(data.batches.map((b) => [b.id, b]))

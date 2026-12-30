@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { useDeferredValue, useEffect, useRef, useState } from 'react'
 import { History, RefreshCw } from 'lucide-react'
 import { useEmployee } from '../../auth/AuthProvider'
 import { getSupabase } from '../../data/supabase'
@@ -100,7 +100,8 @@ function SealHistory({ table, record, onClose }: { table?: string; record?: stri
       version.current++
     }
   }, [table, record, mine, me.id, reload])
-  const shown = rows.filter((r) => fold(`${r.who} ${r.text} حركة #${r.id}`).includes(fold(search)))
+  const deferred = useDeferredValue(search)
+  const shown = rows.filter((r) => fold(`${r.who} ${r.text} حركة #${r.id}`).includes(fold(deferred)))
   return (
     <Dialog
       open

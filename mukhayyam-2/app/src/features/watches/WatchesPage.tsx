@@ -1,5 +1,5 @@
 import { FileSpreadsheet, Pencil, Phone, Plus, Printer, Search, Trash2, UserRound, Watch } from 'lucide-react'
-import { useEffect, useMemo, useState } from 'react'
+import { useDeferredValue, useEffect, useMemo, useState } from 'react'
 import { addDays, describeDay, toISODate, todayISO, type ISODate } from '../../lib/dates'
 import { formatPhone, isValidPhone, normalizePhone } from '../../lib/phone'
 import { useDocumentTitle } from '../../lib/useDocumentTitle'
@@ -7,6 +7,7 @@ import { Dialog } from '../../ui/Dialog'
 import { useConfirm } from '../../ui/Confirm'
 import { EmptyArt } from '../../ui/fx/EmptyArt'
 import { Chip } from '../../ui/form'
+import { useShowMore } from '../../lib/useShowMore'
 import { Button } from '../../ui/primitives'
 import { useToast } from '../../ui/Toast'
 import { useEmployeeNames } from '../generation/repo'
@@ -46,11 +47,14 @@ export function WatchesPage() {
     return () => { stop(); window.clearInterval(t); document.removeEventListener('visibilitychange', look) }
   }, [])
 
+  // The box answers each letter at once; the table follows when the phone has a moment.
+  const search = useDeferredValue(q)
   const st = useMemo(() => {
     const s = watchStatement(list ?? [], { from, to, purpose })
-    const rows = s.rows.filter((w) => matchesWatch(w, q)).reverse()
+    const rows = s.rows.filter((w) => matchesWatch(w, search)).reverse()
     return { ...s, rows, total: rows.length }
-  }, [list, from, to, purpose, q])
+  }, [list, from, to, purpose, search])
+  const page = useShowMore(st.rows, `${from}|${to}|${purpose}|${search}`)
   const editW = editing ? (list ?? []).find((w) => w.id === editing) ?? null : null
   const who = (id: string | null) => (id ? names.get(id) ?? '' : '')
   const period = from && to ? `من ${dayText(`${from}T12:00:00`)} إلى ${dayText(`${to}T12:00:00`)}` : from ? `من ${dayText(`${from}T12:00:00`)}` : to ? `حتى ${dayText(`${to}T12:00:00`)}` : 'كل الفترات'
@@ -113,7 +117,7 @@ export function WatchesPage() {
           <table className="tbl ws-table">
             <thead><tr><th>#</th><th>اليوم والتاريخ</th><th>الوقت</th><th>الزبون</th><th>الجوال</th><th>المنطقة</th><th>الطبلون</th><th>رقم الساعة</th><th>السبب</th><th>استلمها</th><th>ملاحظات</th><th className="no-print">إجراءات</th></tr></thead>
             <tbody>
-              {st.rows.map((w) => (
+              {page.visible.map((w) => (
                 <tr key={w.id}>
                   <td className="num">{w.number}</td>
                   <td>{dayText(w.receivedAt)}</td>
@@ -134,6 +138,7 @@ export function WatchesPage() {
               ))}
             </tbody>
           </table>
+          {page.left > 0 && <div className="show-more no-print"><Button variant="secondary" onClick={page.more}>عرض المزيد ({page.left})</Button></div>}
         </div>
       )}
 

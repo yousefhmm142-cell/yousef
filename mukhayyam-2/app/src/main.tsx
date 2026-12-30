@@ -1,7 +1,5 @@
-import '@fontsource/almarai/300.css'
 import '@fontsource/almarai/400.css'
 import '@fontsource/almarai/700.css'
-import '@fontsource/almarai/800.css'
 import './styles/tokens.css'
 import './styles/base.css'
 import './styles/ui.css'
@@ -21,6 +19,8 @@ import './styles/fx.css'
 import './styles/shell2.css'
 import './styles/home2.css'
 import './styles/seals-night.css'
+// Last: what phones and weak devices switch off.
+import './styles/perf.css'
 
 import { AppErrorBoundary } from './ui/AppErrorBoundary'
 import { startErrorCapture } from './lib/clientErrors'

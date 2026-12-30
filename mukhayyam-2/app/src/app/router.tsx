@@ -2,18 +2,7 @@ import { Skeleton } from '../ui/fx/Skeleton'
 import { lazy, Suspense, type ComponentType, type ReactNode } from 'react'
 import { createBrowserRouter, Navigate } from 'react-router'
 import { useEmployee } from '../auth/AuthProvider'
-import { DistributionEntryPage } from '../features/distribution/EntryPage'
-import { DistributionHistoryPage } from '../features/distribution/HistoryPage'
-import { SheetPage } from '../features/distribution/SheetPage'
-import { EntryPage } from '../features/generation/EntryPage'
-import { HistoryPage } from '../features/generation/HistoryPage'
-import { ReportPage } from '../features/generation/ReportPage'
-import { MaintenanceLogPage } from '../features/generation/MaintenanceLogPage'
-import { Account } from '../pages/Account'
-import { More } from '../pages/More'
-import { Home } from '../pages/Home'
 import { LoginRoute } from '../pages/Login'
-import { SiteHistoryPage } from '../features/sheets/SiteHistoryPage'
 import { NotFound, RouteError } from '../pages/states'
 import { hasPage, isManagerRole, isSiteRole, SITE_ROLES, type Role } from '../types'
 import { AppShell } from './AppShell'
@@ -22,6 +11,17 @@ import { DailyWorkGate, FillGate, RequireAuth, RoleGate, SealsGate, PageGate, Re
 // Screens most phones never open load only when first opened, so the app starts faster.
 const page = <T,>(load: () => Promise<T>, name: keyof T) =>
   lazy(() => load().then((m) => ({ default: m[name] as unknown as ComponentType })))
+const DistributionEntryPage = page(() => import('../features/distribution/EntryPage'), 'DistributionEntryPage')
+const DistributionHistoryPage = page(() => import('../features/distribution/HistoryPage'), 'DistributionHistoryPage')
+const SheetPage = page(() => import('../features/distribution/SheetPage'), 'SheetPage')
+const EntryPage = page(() => import('../features/generation/EntryPage'), 'EntryPage')
+const HistoryPage = page(() => import('../features/generation/HistoryPage'), 'HistoryPage')
+const ReportPage = page(() => import('../features/generation/ReportPage'), 'ReportPage')
+const MaintenanceLogPage = page(() => import('../features/generation/MaintenanceLogPage'), 'MaintenanceLogPage')
+const Account = page(() => import('../pages/Account'), 'Account')
+const More = page(() => import('../pages/More'), 'More')
+const Home = page(() => import('../pages/Home'), 'Home')
+const SiteHistoryPage = page(() => import('../features/sheets/SiteHistoryPage'), 'SiteHistoryPage')
 const SettingsPage = page(() => import('../features/settings/SettingsPage'), 'SettingsPage')
 const TaskLinkPage = page(() => import('../features/tasks/LinkPage'), 'TaskLinkPage')
 const DailyTasksPage = page(() => import('../features/tasks/DailyTasksPage'), 'DailyTasksPage')
@@ -49,13 +49,13 @@ const site = SITE_ROLES
 function GenerationIndex() {
   const employee = useEmployee()
   // Whoever was given the page fills it like the site; managers open on the latest report.
-  return isSiteRole(employee.role) || (!isManagerRole(employee.role) && hasPage(employee, 'generation')) ? <HistoryPage /> : <ReportPage />
+  return isSiteRole(employee.role) || (!isManagerRole(employee.role) && hasPage(employee, 'generation')) ? <Lazy><HistoryPage /></Lazy> : <Lazy><ReportPage /></Lazy>
 }
 
 /** The site sees its earlier sheets; managers open on the latest sheet. */
 function DistributionIndex() {
   const employee = useEmployee()
-  return isSiteRole(employee.role) || (!isManagerRole(employee.role) && hasPage(employee, 'distribution')) ? <DistributionHistoryPage /> : <SheetPage />
+  return isSiteRole(employee.role) || (!isManagerRole(employee.role) && hasPage(employee, 'distribution')) ? <Lazy><DistributionHistoryPage /></Lazy> : <Lazy><SheetPage /></Lazy>
 }
 
 function AttendanceIndex() { const me=useEmployee(); return isManagerRole(me.role)||hasPage(me,'attendance') ? <PageGate page="attendance"><Lazy><AttendancePage /></Lazy></PageGate> : <Lazy><MyAttendancePage /></Lazy> }
@@ -77,18 +77,18 @@ export const router = createBrowserRouter([
       {
         element: <AppShell />,
         children: [
-          { index: true, element: <Home /> },
+          { index: true, element: <Lazy><Home /></Lazy> },
           { path: 'generation', element: <PageGate page="generation" roles={site}><GenerationIndex /></PageGate> },
-          { path: 'generation/maintenance', element: <PageGate page="generation" roles={site}><MaintenanceLogPage /></PageGate> },
-          { path: 'generation/:date', element: <PageGate page="generation" roles={site}><ReportPage /></PageGate> },
-          { path: 'entry/:date', element: <FillGate page="generation"><EntryPage /></FillGate> },
+          { path: 'generation/maintenance', element: <PageGate page="generation" roles={site}><Lazy><MaintenanceLogPage /></Lazy></PageGate> },
+          { path: 'generation/:date', element: <PageGate page="generation" roles={site}><Lazy><ReportPage /></Lazy></PageGate> },
+          { path: 'entry/:date', element: <FillGate page="generation"><Lazy><EntryPage /></Lazy></FillGate> },
           { path: 'distribution', element: <PageGate page="distribution" roles={site}><DistributionIndex /></PageGate> },
-          { path: 'distribution/:date', element: <PageGate page="distribution" roles={site}><SheetPage /></PageGate> },
-          { path: 'sheet', element: <FillGate page="distribution"><DistributionEntryPage /></FillGate> },
-          { path: 'sheet/:date', element: <FillGate page="distribution"><DistributionEntryPage /></FillGate> },
+          { path: 'distribution/:date', element: <PageGate page="distribution" roles={site}><Lazy><SheetPage /></Lazy></PageGate> },
+          { path: 'sheet', element: <FillGate page="distribution"><Lazy><DistributionEntryPage /></Lazy></FillGate> },
+          { path: 'sheet/:date', element: <FillGate page="distribution"><Lazy><DistributionEntryPage /></Lazy></FillGate> },
           // Older links.
-          { path: 'distribution/entry/:date', element: <FillGate page="distribution"><DistributionEntryPage /></FillGate> },
-          { path: 'history', element: <RoleGate roles={site}><SiteHistoryPage /></RoleGate> },
+          { path: 'distribution/entry/:date', element: <FillGate page="distribution"><Lazy><DistributionEntryPage /></Lazy></FillGate> },
+          { path: 'history', element: <RoleGate roles={site}><Lazy><SiteHistoryPage /></Lazy></RoleGate> },
           { path: 'tasks/daily', element: <DailyWorkGate><Lazy><DailyTasksPage /></Lazy></DailyWorkGate> },
           { path: 'watches', element: <PageGate page="watches"><Lazy><WatchesPage /></Lazy></PageGate> },
           { path: 'tasks', element: <PageGate page="tasks"><Lazy><TasksPage /></Lazy></PageGate> },
@@ -108,8 +108,8 @@ export const router = createBrowserRouter([
           { path: 'permissions', element: <Navigate to="/settings?tab=permissions" replace /> },
           { path: 'my-tasks', element: <RoleGate roles={['technician']}><Lazy><MyTasksPage /></Lazy></RoleGate> },
           { path: 'my-attendance', element: <Lazy><MyAttendancePage /></Lazy> },
-          { path: 'account', element: <Account /> },
-          { path: 'more', element: <More /> },
+          { path: 'account', element: <Lazy><Account /></Lazy> },
+          { path: 'more', element: <Lazy><More /></Lazy> },
           { path: 'guide', element: <Lazy><Guide /></Lazy> },
           { path: '*', element: <NotFound /> },
         ],

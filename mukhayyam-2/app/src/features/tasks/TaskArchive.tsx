@@ -1,4 +1,5 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useDeferredValue, useEffect, useMemo, useState } from 'react'
+import { useShowMore } from '../../lib/useShowMore'
 import { Archive, ArrowRight, Printer, RefreshCw } from 'lucide-react'
 import { useLiveQuery } from 'dexie-react-hooks'
 import { useEmployee } from '../../auth/AuthProvider'
@@ -103,7 +104,9 @@ export function TaskArchive({ onClose }: { onClose(): void }) {
   const techs = people
     .filter((p) => p.role === 'technician' || inPeriod.some((r) => r.techId === p.id))
     .sort((a, b) => a.fullName.localeCompare(b.fullName, 'ar'))
-  const shown = filterArchive(rows, from, to, tech, search)
+  // Typing stays instant on a weak phone: the table follows a moment later.
+  const deferred = useDeferredValue(search)
+  const shown = filterArchive(rows, from, to, tech, deferred)
   const name = people.find((p) => p.id === tech)?.fullName ?? ''
   return (
     <>
@@ -225,6 +228,7 @@ function ArchiveTable({
   people: Map<string, string>
   showTech: boolean
 }) {
+  const page = useShowMore(rows, `${rows.length}|${rows[0]?.id ?? ''}|${showTech}`)
   return rows.length ? (
     <div className="table-wrap">
       <table className="archive-table">
@@ -239,7 +243,7 @@ function ArchiveTable({
           </tr>
         </thead>
         <tbody>
-          {rows.map((r) => (
+          {page.visible.map((r) => (
             <tr key={r.id}>
               <td className="num">{r.date}</td>
               {showTech && <td>{people.get(r.techId) ?? '—'}</td>}
@@ -253,6 +257,7 @@ function ArchiveTable({
           ))}
         </tbody>
       </table>
+      {page.left > 0 && <div className="show-more no-print"><Button variant="secondary" onClick={page.more}>عرض المزيد ({page.left})</Button></div>}
     </div>
   ) : (
     <p className="card-empty">لا أعمال منجزة تطابق البحث في هالفترة.</p>

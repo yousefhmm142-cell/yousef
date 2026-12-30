@@ -1,5 +1,5 @@
 import { Check, ChevronDown, ChevronLeft, ChevronRight, Delete, FilePenLine, Info, Search } from 'lucide-react'
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useDeferredValue, useEffect, useMemo, useRef, useState } from 'react'
 import { toLatinDigits } from '../../lib/phone'
 import { fold } from '../tasks/subscribers'
 import { BIG_USE, isDone, parseCode, sortRows, STATES, stateLabel, type ReadingRow, type ReadingState } from './model'
@@ -43,6 +43,8 @@ export function ReadingsFlow({ rows, onSave, pending, title, showPhone = false, 
   const [filter, setFilter] = useState<'all' | 'left' | 'done'>('all')
   const [q, setQ] = useState('')
   const boards = useMemo(() => boardsOf(rows), [rows])
+  // Hundreds of boards on a weak phone: the box answers at once, the list follows.
+  const search = useDeferredValue(q)
   const board = boards.find((b) => b.key === box)
   const topRef = useRef<HTMLDivElement>(null)
   const opened = useRef(false)
@@ -56,7 +58,7 @@ export function ReadingsFlow({ rows, onSave, pending, title, showPhone = false, 
 
   const done = rows.filter(isDone).length
   const waiting = rows.filter((r) => pending.has(r.id)).length
-  const words = fold(toLatinDigits(q)).split(' ').filter(Boolean)
+  const words = fold(toLatinDigits(search)).split(' ').filter(Boolean)
   const match = (b: Board) => !words.length || words.every((w) => fold(`${b.rows[0]!.board} ${b.area} ${b.rows.map((r) => r.subscriber).join(' ')}`).includes(w))
   const count = (f: typeof filter) => boards.filter((b) => f === 'all' || (f === 'done' ? b.done === b.rows.length : b.done < b.rows.length)).length
   const shown = boards.filter((b) => match(b) && (q || filter === 'all' || (filter === 'done' ? b.done === b.rows.length : b.done < b.rows.length)))
