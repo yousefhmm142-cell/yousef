@@ -68,6 +68,7 @@ const LOOK_BACK_MS = 60_000
 const LOOK_BACK_FOR_MS = 120_000
 const READY = 'seals:ready'
 const PAGE = 1000
+const AT_ONCE = 4
 let loading: Promise<void> | null = null
 
 /** A short fingerprint of what was last written, so an unchanged list is not rewritten (and the page not redrawn). */
@@ -109,17 +110,26 @@ function readSeals(): Promise<void> {
     const changed: SealRow[] = []
     // The server answers at most 1000 rows a request: read page by page.
     if (full) {
-      const pages = await Promise.all(
-        Array.from({ length: Math.ceil(total / PAGE) }, (_, i) => sb.from('seals').select(SEAL_COLS).order('seal_no').range(i * PAGE, i * PAGE + PAGE - 1)),
-      )
-      if (pages.some((r) => r.error)) return
-      for (const r of pages) changed.push(...((r.data ?? []) as SealRow[]))
+      // A few pages at a time, each tried twice: on a weak line one lost page must not throw the rest away.
+      const page = (i: number) => sb.from('seals').select(SEAL_COLS).order('seal_no').range(i * PAGE, i * PAGE + PAGE - 1)
+      const count = Math.ceil(total / PAGE)
+      for (let first = 0; first < count; first += AT_ONCE) {
+        const pages = await Promise.all(
+          Array.from({ length: Math.min(AT_ONCE, count - first) }, async (_, i) => {
+            const res = await page(first + i)
+            return res.error ? await page(first + i) : res
+          }),
+        )
+        if (pages.some((r) => r.error)) return
+        for (const r of pages) changed.push(...((r.data ?? []) as SealRow[]))
+      }
       changed.sort((a, b) => a.updated_at.localeCompare(b.updated_at))
     } else {
       const seen = (await getMeta<number>(CURSOR_SEEN)) ?? 0
       const from = Date.now() - seen < LOOK_BACK_FOR_MS ? new Date(Date.parse(cursor!) - LOOK_BACK_MS).toISOString() : cursor!
       for (let at = 0; ; at += PAGE) {
-        const { data, error } = await sb.from('seals').select(SEAL_COLS).gte('updated_at', from).order('updated_at', { ascending: true }).order('seal_no').range(at, at + PAGE - 1)
+        // Not the rows at the newest time again: they were read (all of one write share it, however many).
+        const { data, error } = await sb.from('seals').select(SEAL_COLS).gte('updated_at', from).neq('updated_at', cursor!).order('updated_at', { ascending: true }).order('seal_no').range(at, at + PAGE - 1)
         if (error) return
         changed.push(...((data ?? []) as SealRow[]))
         if ((data?.length ?? 0) < PAGE) break

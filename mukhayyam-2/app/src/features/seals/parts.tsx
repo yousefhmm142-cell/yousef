@@ -1,20 +1,33 @@
+import { useEffect, useState } from 'react'
 import {Skeleton} from '../../ui/fx/Skeleton'
 import {usePageVisible} from '../../lib/motion'
 import { clock12 } from '../../lib/format'
-import { Pill } from '../../ui/primitives'
+import { Button, Pill } from '../../ui/primitives'
 import { Avatar } from '../../ui/primitives'
+import { refreshSeals } from './repo'
 import { listedTechnicians, sealStatusInfo, type Seal, type SealData, type SealGroup, type SealStatus } from './model'
 
 export {SealsTabs} from './SealsTabs'
 
 /** Shown while the seals are being read from the server for the first time on this device. */
 export function SealsLoading() {
+  const [slow, setSlow] = useState(false)
+  useEffect(() => {
+    const id = window.setTimeout(() => setSlow(true), 12_000)
+    return () => window.clearTimeout(id)
+  }, [])
   return (
     <div className="seals seals-loading" aria-busy="true">
       <b role="status">جاري تحميل الأختام…</b>
       <Skeleton kind="cards"/>
       <span className="muted">أول مرة على هذا الجهاز فقط، وبعدها تفتح الصفحة فوراً.</span>
       {!navigator.onLine && <span className="muted">لا يوجد اتصال بالإنترنت الآن.</span>}
+      {slow && navigator.onLine && (
+        <>
+          <span className="muted">التحميل أبطأ من العادة: النت ضعيف أو الخادم ما رد. بنعيد المحاولة لحالنا.</span>
+          <Button variant="secondary" onClick={() => void refreshSeals()}>حاول هلأ</Button>
+        </>
+      )}
     </div>
   )
 }

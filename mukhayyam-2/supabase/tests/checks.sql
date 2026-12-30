@@ -1356,4 +1356,7 @@ select test.ok(public.activity_label('tasks','update','{"status":"new","number":
 select test.ok(public.activity_label('tasks','update','{"status":"sent","assignee_id":"a"}'::jsonb,'{"status":"sent","assignee_id":"b"}'::jsonb) like 'حوّل%', 'moving it to another technician reads «moved»');
 select test.ok(public.activity_label('tasks','update','{"status":"in_progress","number":5}'::jsonb,'{"status":"done","number":5}'::jsonb) like 'أنهى%', 'finishing reads «finished»');
 select test.ok(public.activity_label('tasks','update','{"status":"new","details":"a"}'::jsonb,'{"status":"new","details":"b"}'::jsonb) like 'عدّل المجهّزة%', 'editing a prepared task reads «edited»');
+-- Reading seals checks the permission once per request, not once per seal (update 72).
+reset role;
+select test.ok((select count(*)=3 and bool_and(qual ilike '%select has_seals()%') from pg_policies where schemaname='public' and policyname in ('seals_read','seal_batches_read','seal_rolls_read')), 'the seal read rules check the permission once per request');
 \echo 'ALL CHECKS PASSED'

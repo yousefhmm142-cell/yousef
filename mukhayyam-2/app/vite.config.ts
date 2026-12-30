@@ -49,7 +49,7 @@ export default defineConfig({
         globPatterns: ['**/*.{js,css,html,woff2,png,webp,svg}'],
         // The Excel library is big and only the manager's reports page uses it: fetched on first use, then kept.
         // The install icons are read by the system when installing, not by the pages.
-        globIgnores: ['**/exceljs*.js', '**/icon-512.png', '**/icon-maskable-512.png', '**/mukhayyam2.apk', 'version.json'],
+        globIgnores: ['**/exceljs*.js', '**/sw-rescue.js', '**/icon-512.png', '**/icon-maskable-512.png', '**/mukhayyam2.apk', 'version.json'],
         runtimeCaching: [
           {
             urlPattern: /\/assets\/exceljs.*\.js$/,
@@ -57,10 +57,14 @@ export default defineConfig({
             options: { cacheName: 'm2-excel', expiration: { maxEntries: 2 } },
           },
         ],
+        importScripts: ['sw-rescue.js'],
         // An open page keeps its own copy (and its lazily loaded screens) until it is refreshed.
         skipWaiting: false,
         clientsClaim: true,
-        navigateFallback: '/index.html',
+        // The page is kept under «/», never «/index.html»: Cloudflare answers that address with a redirect, and a
+        // browser refuses a redirected page (ERR_FAILED, with internet on) whenever the saved copy is missing.
+        manifestTransforms: [(entries) => ({ manifest: entries.map((e) => (e.url === 'index.html' ? { ...e, url: '/' } : e)), warnings: [] })],
+        navigateFallback: '/',
         // The Android app file and the app-link proof are real files, never the app page.
         navigateFallbackDenylist: [/\.apk$/, /^\/\.well-known\//, /^\/version\.json$/],
       },
