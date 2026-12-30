@@ -111,7 +111,7 @@ export function SealIssuePage() {
             return (
               <article key={r.id} className="roll-card card">
                 <div className="roll-no num">{r.fromNo}<small>←</small>{r.toNo}</div>
-                <div className="roll-meta"><span>استُلم {dayLabel(r.receivedOn)}</span><span className="num">{st.batches} دفعات</span>{r.note && <span>{r.note}</span>}</div>
+                <div className="roll-meta"><span>استُلم {dayLabel(r.receivedOn)}</span><span className="num">{st.batches === 1 ? 'دفعة واحدة' : st.batches === 2 ? 'دفعتين' : `${st.batches} ${st.batches >= 3 && st.batches <= 10 ? 'دفعات' : 'دفعة'}`}</span>{r.note && <span>{r.note}</span>}</div>
                 <StackBar parts={[{ status: 'used', n: st.used }, { status: 'issued', n: st.issued }, { status: 'bad', n: st.damaged + st.lost }, { status: 'in_stock', n: st.inStock }]} />
                 <div className="roll-nums">
                   <div><b className="num">{st.inStock}</b><span>مخزن</span></div>

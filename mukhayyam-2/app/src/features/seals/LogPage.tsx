@@ -9,7 +9,7 @@ import { Button } from '../../ui/primitives'
 import { useToast } from '../../ui/Toast'
 import { UseDialog } from './dialogs'
 import { downloadUsageLog } from './excel'
-import { hasQuery, noFilters, ordinalWord, searchSeals, totals, type GroupSort, type Seal, type SealData, type SearchFilters } from './model'
+import { hasQuery, noFilters, ordinalWord, listedTechnicians, searchSeals, totals, type GroupSort, type Seal, type SealData, type SearchFilters } from './model'
 import { dayLabel, SealPill, SealsLoading, SealsTabs, StatusPill, TechNav } from './parts'
 import { refreshSeals, useSealData, useSealsLive, useSealsReady } from './repo'
 
@@ -76,11 +76,7 @@ export function SealLogPage() {
   const today = todayISO()
   const result = useMemo(() => (data ? searchSeals(data, deferred, filters, today, sort) : null), [data, deferred, filters, today, sort])
   const sum = useMemo(() => totals(data?.seals ?? []), [data?.seals])
-  const techs = useMemo(() => {
-    if (!data) return []
-    const ids = new Set(data.seals.flatMap((s) => (s.technicianId ? [s.technicianId] : [])))
-    return [...ids].map((id) => ({ id, name: data.names.get(id) ?? '—' })).sort((a, b) => a.name.localeCompare(b.name, 'ar'))
-  }, [data])
+  const techs = useMemo(() => (data ? listedTechnicians(data, filters.technicianId) : []), [data, filters.technicianId])
   const [tableSort, setTableSort] = useState<{ key: 'no' | 'tech' | 'status' | 'date' | 'board'; dir: 1 | -1 }>({ key: 'no', dir: 1 })
   const rows = useMemo(() => {
     if (!result || !data || view !== 'table') return []
@@ -159,11 +155,14 @@ export function SealLogPage() {
       <div className="seals-layout">
         <TechNav data={data} value={filters.technicianId} onChange={(id) => set({ technicianId: id })} />
         <div className="seals-main">
-          <div className="filters">
+          <div className="filters log-tools">
             <select className="select tech-select" aria-label="الفني" value={filters.technicianId ?? ''} onChange={(e) => set({ technicianId: e.target.value || null })}>
               <option value="">كل الفنيين</option>
-              {techs.map((t) => <option key={t.id} value={t.id}>{t.name}</option>)}
+              {techs.map((t) => <option key={t.id} value={t.id}>{t.name}{t.open ? ` · بحوزته ${t.open}` : ''}</option>)}
             </select>
+            <div className="chips" role="group" aria-label="حالة الختم">
+              {statuses.map((s) => <Chip key={s.label} pressed={filters.status === s.value} onClick={() => set({ status: s.value })}>{s.label}</Chip>)}
+            </div>
             <span className="grow" />
             <Button variant="ghost" onClick={() => setMore((m) => !m)} aria-expanded={more}>{more ? 'إخفاء الخيارات' : 'خيارات أكثر'}</Button>
           </div>
@@ -181,10 +180,6 @@ export function SealLogPage() {
               <Segmented<View> label="طريقة العرض" value={view} options={views} onChange={setView} />
             </div>
           )}
-          <div className="chips" role="group" aria-label="حالة الختم">
-            {statuses.map((s) => <Chip key={s.label} pressed={filters.status === s.value} onClick={() => set({ status: s.value })}>{s.label}</Chip>)}
-          </div>
-
           <div className="result-line">
             <span>
               {active ? (

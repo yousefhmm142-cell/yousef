@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { composeDetails, noFilters, ordinalWord, parseSealNumbers, rollStats, searchSeals, splitDetails, tokenize, continueAfterSeparator, withoutPendingStart, rollPrefix, previousOnBoard, skippedInBatches, type Seal, type SealBatch, type SealData, type SealRoll } from './model'
+import { composeDetails, noFilters, ordinalWord, parseSealNumbers, rollStats, searchSeals, splitDetails, tokenize, continueAfterSeparator, withoutPendingStart, rollPrefix, previousOnBoard, skippedInBatches, type Seal, type SealBatch, type SealData, type SealRoll, listedTechnicians } from './model'
 
 const roll: SealRoll = { id: 'r1', fromNo: 181301, toNo: 181400, receivedOn: '2026-07-30', note: '', headerText: null, sheetLabel: null, sheetPos: null, sheetCol: null, sheetWidth: null, sheetTab: null }
 const roll2: SealRoll = { id: 'r2', fromNo: 183001, toNo: 183100, receivedOn: '2026-08-03', note: '', headerText: null, sheetLabel: null, sheetPos: null, sheetCol: null, sheetWidth: null, sheetTab: null }
@@ -147,5 +147,21 @@ describe('seal checks', () => {
     expect([...skippedInBatches(batch)]).toEqual([9, 10, 11])
     const tail = Array.from({ length: 10 }, (_, i) => s(i + 1, i < 5 ? 'used' : 'issued'))
     expect([...skippedInBatches(tail)]).toEqual([]) // the end of a batch is not skipped, just not reached yet
+  })
+})
+
+describe('listedTechnicians', () => {
+  const seal = (sealNo: number, technicianId: string, status: 'issued' | 'used') => ({ sealNo, technicianId, status, rollId: 'r', batchId: null, batchPos: null, issuedOn: null, usedOn: null, details: '', boardNo: '' })
+  const data = {
+    rolls: [], batches: [],
+    seals: [seal(1, 'a', 'used'), seal(2, 'old', 'used'), seal(3, 'gone', 'issued')],
+    names: new Map([['a', 'أحمد'], ['old', 'أيمن'], ['gone', 'سامي']]),
+    former: new Set(['old', 'gone']),
+  }
+  it('drops someone who left with nothing in hand, but never hides seals still with a person', () => {
+    expect(listedTechnicians(data).map((t) => [t.id, t.open, t.total])).toEqual([['a', 0, 1], ['gone', 1, 1]])
+  })
+  it('keeps the chosen one', () => {
+    expect(listedTechnicians(data, 'old').map((t) => t.id)).toContain('old')
   })
 })

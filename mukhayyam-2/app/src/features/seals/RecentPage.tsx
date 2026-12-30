@@ -9,7 +9,7 @@ import { useToast } from '../../ui/Toast'
 import { Pencil, Trash2 } from 'lucide-react'
 import { useConfirm } from '../../ui/Confirm'
 import { AssignDialog, EditBatchDialog } from './dialogs'
-import { ordinalWord, type SealBatch, type SealData } from './model'
+import { listedTechnicians, ordinalWord, type SealBatch, type SealData } from './model'
 import { dayLabel, SealPill, SealsLoading, SealsTabs, TechNav } from './parts'
 import { deleteBatch, sealErrorText, useSealData, useSealsLive, useSealsReady } from './repo'
 import { SealSlips } from './SealSlips'
@@ -74,7 +74,7 @@ export function SealRecentPage() {
               <h2 style={{ margin: 0, fontSize: 18 }}>{tech ? `دفعات ${data.names.get(tech) ?? ''}` : 'كل الدفعات'}</h2>
               <select className="select tech-select" aria-label="الفني" value={tech ?? ''} onChange={(e) => setTech(e.target.value || null)}>
                 <option value="">كل الفنيين</option>
-                {[...new Set(data.batches.flatMap((b) => (b.technicianId ? [b.technicianId] : [])))].map((id) => <option key={id} value={id}>{data.names.get(id) ?? '—'}</option>)}
+                {listedTechnicians(data, tech).map((t) => <option key={t.id} value={t.id}>{t.name}{t.open ? ` · بحوزته ${t.open}` : ''}</option>)}
               </select>
             </div>
             {days.length === 0 && <p className="card-empty">لا دفعات لهذا الفني.</p>}

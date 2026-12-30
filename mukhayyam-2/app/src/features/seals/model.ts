@@ -194,6 +194,26 @@ export interface SealData {
   names: Map<string, string>
   /** The technicians' sheet names in the usage file (a technician with none uses their name). */
   sheets?: Map<string, string>
+  /** People who no longer work here (or came only from the old Excel sheets): their history stays. */
+  former?: Set<string>
+}
+
+/**
+ * The technicians worth listing on the seal screens, by name (nobody is ranked): those still working here,
+ * anyone who left but still holds seals (those must not vanish), and the one already chosen.
+ */
+export function listedTechnicians(data: SealData, chosen: string | null = null) {
+  const by = new Map<string, { open: number; total: number }>()
+  for (const s of data.seals) {
+    if (!s.technicianId) continue
+    const r = by.get(s.technicianId) ?? by.set(s.technicianId, { open: 0, total: 0 }).get(s.technicianId)!
+    r.total++
+    if (s.status === 'issued') r.open++
+  }
+  return [...by.entries()]
+    .filter(([id, r]) => r.open > 0 || id === chosen || !data.former?.has(id))
+    .map(([id, r]) => ({ id, name: data.names.get(id) ?? '—', ...r }))
+    .sort((a, b) => a.name.localeCompare(b.name, 'ar'))
 }
 
 export interface SearchFilters {

@@ -116,6 +116,8 @@ button.seal-pill:focus-visible { outline: none; box-shadow: 0 0 0 3px var(--bran
 .filters { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; }
 .filters .select { width: auto; min-width: 150px; min-height: 44px; padding-block: 0; }
 .filters .grow { flex: 1; }
+/* Phones: the technician and «more» on one row, the states under them. */
+@media (max-width: 900px) { .log-tools .chips { order: 1; flex-basis: 100%; } .log-tools .grow { display: none; } }
 .result-line { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; font-size: 0.875rem; color: var(--muted); font-weight: 700; }
 .result-line b { color: var(--ink); }
 
@@ -195,7 +197,13 @@ table.seal-table tbody tr:hover { background: color-mix(in srgb, var(--brand) 5%
 .tech-text small { font-size: var(--fs-xs); color: var(--muted); }
 .tech-item[aria-current='true'] .tech-text small { color: inherit; opacity: .8; }
 .tech-dot { width: 34px; height: 34px; border-radius: 50%; display: grid; place-items: center; background: var(--sunken); font-size: var(--fs-xs); font-weight: 800; color: var(--muted); flex: none; }
-.tech-badge { min-width: 26px; height: 26px; padding: 0 7px; border-radius: 999px; display: grid; place-items: center; background: var(--warn-soft); color: var(--warn); font-size: 0.8125rem; font-weight: 800; }
+.tech-count { flex: none; min-width: 60px; padding: 5px 6px 4px; border-radius: 14px; display: grid; justify-items: center; line-height: 1.15; background: var(--warn-soft); color: var(--warn); border: 1.5px solid color-mix(in srgb, var(--warn) 45%, transparent); }
+.tech-count b { font-size: 1.25rem; font-weight: 700; }
+.tech-count small { font-size: 0.6875rem; font-weight: 700; }
+.tech-count[data-zero] { background: transparent; border-color: var(--line); color: var(--muted); }
+.seals .tech-nav { gap: 6px; scrollbar-width: thin; }
+.seals .tech-nav .tech-item { border-color: var(--line); }
+.seals .tech-nav .tech-item[aria-current='true'] { border-color: var(--brand); }
 .batch-head .icon-btn { width: 36px; height: 36px; }
 
 .seals-loading { display: grid; justify-items: center; gap: 10px; padding: 48px 20px; text-align: center; }
@@ -382,7 +390,7 @@ table.seal-table tbody tr:hover { background: color-mix(in srgb, var(--brand) 5%
 .seals table.seal-table :is(th,td) { padding: 12px; vertical-align: middle; text-align: center; }
 .seals table.seal-table :is(th,td):last-child { text-align: start; min-width: 240px; line-height: 1.8; }
 .seals table.seal-table :is(th,td):nth-child(4) { white-space: nowrap; }
-@media (min-width:901px) { .seals-layout { grid-template-columns: 230px minmax(0,1fr); } }
+@media (min-width:901px) { .seals-layout { grid-template-columns: clamp(262px, 22vw, 300px) minmax(0,1fr); } }
 @media (max-width:700px) {
  .seals .log-batch-head { grid-template-columns: minmax(0,1fr) minmax(0,1fr); align-items: center; }
  .seals .log-batch-head>.muted { font-size: var(--fs-xs); overflow-wrap: anywhere; }

@@ -247,8 +247,14 @@ export function useSealData(): SealData | undefined {
     const [rolls, batches, seals] = await Promise.all([db.sealRolls.toArray(), db.sealBatches.toArray(), db.seals.toArray()])
     return { rolls: rolls.sort((a, b) => b.receivedOn.localeCompare(a.receivedOn) || b.fromNo - a.fromNo), batches, seals }
   }, [])
-  const sheets = useLiveQuery(async () => new Map((await db.employees.toArray()).flatMap((e) => (e.sealsSheet ? [[e.id, e.sealsSheet] as [string, string]] : []))), [])
-  return data ? { ...data, names, sheets: sheets ?? new Map() } : undefined
+  const team = useLiveQuery(async () => {
+    const all = await db.employees.toArray()
+    return {
+      sheets: new Map(all.flatMap((e) => (e.sealsSheet ? [[e.id, e.sealsSheet] as [string, string]] : []))),
+      former: new Set(all.filter((e) => !e.isActive || e.deletedAt).map((e) => e.id)),
+    }
+  }, [])
+  return data ? { ...data, names, sheets: team?.sheets ?? new Map(), former: team?.former } : undefined
 }
 
 /** People seals can be handed to: active technicians. */
