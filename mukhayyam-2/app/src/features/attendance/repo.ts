@@ -45,6 +45,9 @@ async function replace<T extends { id: string | number }>(table: EntityTable<T, 
   await table.bulkPut(rows)
 }
 
+/** How far back the device keeps punches and leaves. */
+export const CACHE_DAYS = 120
+
 /** Brings the last 120 days of punches, leaves, holidays, the QR sheet and the phones. */
 export async function refreshAttendance(): Promise<void> {
   if (isDemo) return
@@ -52,7 +55,7 @@ export async function refreshAttendance(): Promise<void> {
   waiting = new Set((await getActions()).filter((a) => a.table === 'attendance_punches' || a.table === 'leaves').map((a) => String(a.row?.id ?? a.rowId)))
   const sb = getSupabase()
   if (!sb || !navigator.onLine) return
-  const since = new Date(Date.now() - 120 * 86_400_000).toISOString()
+  const since = new Date(Date.now() - CACHE_DAYS * 86_400_000).toISOString()
   const [punches, leaves, holidays, points, devices] = await Promise.all([
     // Page after page: one request stops at 1000 rows, and this list is oldest first, so this week's scans fell off.
     allPages<PunchRow>((from, to) => sb.from('attendance_punches').select('id, employee_id, kind, at, method, reason, recorded_by').gte('at', since).order('at').order('id').range(from, to)),
@@ -93,6 +96,18 @@ export async function refreshAttendance(): Promise<void> {
       })),
     )
   })
+}
+
+/** An older period, read from the server for one sheet and not kept on the device. */
+export async function fetchAttendanceRange(from: ISODate, to: ISODate) {
+  const sb = online()
+  const [punches, leaves, first] = await Promise.all([
+    allPages<PunchRow>((a, b) => sb.from('attendance_punches').select('id, employee_id, kind, at, method, reason, recorded_by').gte('at', gazaToIso(from, '00:00')).lt('at', gazaToIso(addDays(to, 1), '00:00')).order('at').order('id').range(a, b)),
+    allPages<LeaveRow>((a, b) => sb.from('leaves').select('id, employee_id, from_date, to_date, type, notes').lte('from_date', to).gte('to_date', from).order('id').range(a, b)),
+    sb.from('attendance_punches').select('at').order('at').limit(1),
+  ])
+  if (!punches || !leaves || first.error) throw new SheetStateError('unknown')
+  return { punches: punches.map(punchFromRow), leaves: leaves.map(leaveFromRow), firstScan: (first.data as Array<{ at: string }>)[0]?.at ?? null }
 }
 
 // ---------- Manager's corrections ----------

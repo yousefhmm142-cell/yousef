@@ -14,7 +14,7 @@ import {
 dayResult,
 gazaDate,
 gazaTime,toMinutes,type DayResult,
-type DayStatus,type Schedule
+type DayStatus,type Leave,type Punch,type Schedule
 } from './rules'
 
 export const statusTone: Record<DayStatus, Tone> = {
@@ -34,12 +34,27 @@ export const errText = (e: unknown) =>
   ({ offline: 'يحتاج إنترنت. اتصل وحاول مرة أخرى.', reason_needed: 'اكتب السبب.' } as Record<string, string>)[e instanceof SheetStateError ? e.message : ''] ??
   'تعذّر الحفظ. حاول مرة أخرى.'
 
+/** Rows older than the device keeps, fetched for one period (see RangeSheet). */
+export interface OlderRows {
+  punches: Punch[]
+  leaves: Leave[]
+  /** The very first scan the system has. */
+  firstScan: string | null
+}
+
+const merge = <T extends { id: string }>(local: T[], older: T[]) => {
+  const have = new Set(local.map((r) => r.id))
+  return [...older.filter((r) => !have.has(r.id)), ...local]
+}
+
 /** Everything needed to work out any person's day. */
-export function useAttendanceData() {
+export function useAttendanceData(older?: OlderRows | null) {
   const team = useTeam()
   const schedules = useSchedules()
-  const punches = usePunches()
-  const leaves = useLeaves()
+  const localPunches = usePunches()
+  const localLeaves = useLeaves()
+  const punches = useMemo(() => (localPunches && older ? merge(localPunches, older.punches) : localPunches), [localPunches, older])
+  const leaves = useMemo(() => (localLeaves && older ? merge(localLeaves, older.leaves) : localLeaves), [localLeaves, older])
   const holidays = useHolidays()
   const now = useNow(60_000)
   const today = todayISO()
@@ -60,7 +75,10 @@ export function useAttendanceData() {
   }, [punches])
   const ready = !!team && !!schedules && !!punches && !!leaves && !!holidays
   // Absences count from the first scan the system ever saw, not from before it was in use.
-  const trackingFrom = useMemo(() => (punches ?? []).reduce<ISODate>((min, p) => (gazaDate(p.at) < min ? gazaDate(p.at) : min), today), [punches, today])
+  const trackingFrom = useMemo(() => {
+    const first = older?.firstScan ? gazaDate(older.firstScan) : today
+    return (punches ?? []).reduce<ISODate>((min, p) => (gazaDate(p.at) < min ? gazaDate(p.at) : min), first < today ? first : today)
+  }, [punches, older, today])
   const scheduleOf = (e: Employee): Schedule | undefined => schedules?.find((s) => s.id === e.scheduleId) ?? schedules?.[0]
   const day = (e: Employee, date: ISODate): DayResult | null => {
     const s = scheduleOf(e)

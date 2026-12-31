@@ -5,7 +5,7 @@ import { SignFooter } from '../sheets/signers'
 import { useEffect,useState } from 'react'
 import { useSearchParams } from 'react-router'
 import { addDays,describeDay,isoNoon,type ISODate } from '../../lib/dates'
-import { clock12,formatWeekday } from '../../lib/format'
+import { formatWeekday } from '../../lib/format'
 import { useDocumentTitle } from '../../lib/useDocumentTitle'
 import { sendSheetOnWhatsApp } from '../../lib/sheetPdf'
 import type { Employee } from '../../types'
@@ -30,12 +30,15 @@ type DayStatus,type Schedule
 } from './rules'
 import { statusTone,useAttendanceData,type Data } from './attendanceData'
 import { DayDialog } from './DayDialog'
+import { InOut } from './InOut'
+import { RangeSheet } from './RangeSheet'
 import { SheetAndPhones } from './SheetAndPhones'
 
-type Tab = 'today' | 'week' | 'sheet'
+type Tab = 'today' | 'week' | 'range' | 'sheet'
 const tabs = [
   { value: 'today', label: 'اليوم' },
   { value: 'week', label: 'الكشف الأسبوعي' },
+  { value: 'range', label: 'فرز فترة' },
   { value: 'sheet', label: 'ورقة الـQR والجوالات' },
 ] as const
 
@@ -43,7 +46,7 @@ const tabs = [
 export function AttendancePage() {
   useDocumentTitle('الحضور والانصراف')
   const [params, setParams] = useSearchParams()
-  const tab: Tab = (['week', 'sheet'] as const).find((t) => t === params.get('tab')) ?? 'today'
+  const tab: Tab = (['week', 'range', 'sheet'] as const).find((t) => t === params.get('tab')) ?? 'today'
   const data = useAttendanceData()
   const [open, setOpen] = useState<{ employee: Employee; date: ISODate } | null>(null)
 
@@ -68,6 +71,8 @@ export function AttendancePage() {
         <TodayBoard data={data} onOpen={(employee) => setOpen({ employee, date: data.today })} />
       ) : tab === 'week' ? (
         <WeekSheet data={data} onOpen={(employee, date) => setOpen({ employee, date })} />
+      ) : tab === 'range' ? (
+        <RangeSheet onOpen={(employee, date) => setOpen({ employee, date })} />
       ) : (
         <SheetAndPhones people={data.people} />
       )}
@@ -137,21 +142,6 @@ function TodayBoard({ data, onOpen }: { data: Data; onOpen(e: Employee): void })
         </ul>
       )}
     </>
-  )
-}
-
-/** Arrival in dark green, leaving in mulberry, only a dash between them. */
-function InOut({ inAt, outAt }: { inAt: string; outAt: string | null }) {
-  return (
-    <span className="inout num">
-      <b className="t-in" title="حضور">{clock12(inAt)}</b>
-      {outAt && (
-        <>
-          <span className="t-dash" aria-hidden="true">-</span>
-          <b className="t-out" title="انصراف">{clock12(outAt)}</b>
-        </>
-      )}
-    </span>
   )
 }
 

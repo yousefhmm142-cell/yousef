@@ -50,6 +50,23 @@ table.week { width: 100%; border-collapse: collapse; min-width: 900px; }
 .week td.total { padding: 8px; font-weight: 800; min-width: 64px; }
 .week td.total[data-bad] { color: var(--danger); }
 
+.range-bar { display: flex; flex-wrap: wrap; align-items: end; gap: 10px; padding: 12px 14px; }
+.range-bar .field { flex: 1 1 150px; min-width: 0; margin: 0; }
+.range-quick { display: flex; gap: 8px; }
+.range-print { margin-inline-start: auto; }
+.range-card { padding: 0; overflow: hidden; }
+.range-head { display: flex; flex-wrap: wrap; gap: 6px 14px; margin: 0; padding: 12px 14px; }
+table.range { width: 100%; border-collapse: collapse; }
+.range th, .range td { padding: 6px 8px; border-bottom: 1px solid var(--line-2); text-align: center; font-size: 0.8125rem; }
+.range thead th { color: var(--muted); background: var(--surface-2); }
+.range tr > th:first-child { text-align: start; }
+.range tbody th button { width: 100%; min-height: 36px; padding: 0; border: 0; background: none; font: inherit; color: inherit; text-align: start; cursor: pointer; }
+.range tbody th button:disabled { cursor: default; }
+.range tbody th small { color: var(--muted); font-weight: 400; }
+.range tr[data-status='absent'] { background: color-mix(in srgb, var(--danger-soft) 70%, transparent); }
+.range tr[data-status='leave'] { background: var(--info-soft); }
+.range td[data-bad] { color: var(--danger); font-weight: 800; }
+
 .att-day { display: grid; gap: 16px; }
 .att-punch-end { display: inline-flex; align-items: center; gap: 8px; }
 .att-manual { display: grid; gap: 8px; padding: 12px; border-radius: var(--r-in); background: var(--surface-2); }
@@ -64,13 +81,15 @@ table.week { width: 100%; border-collapse: collapse; min-width: 900px; }
 
 @media (max-width: 900px) {
   .att-sheet-grid { grid-template-columns: 1fr; }
-  .attendance .ph .segmented { margin-inline-start: 0; width: 100%; overflow-x: auto; }
+  .attendance .ph .segmented { margin-inline-start: 0; width: 100%; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); border-radius: 22px; }
   .att-row { flex-wrap: wrap; }
   .att-times { justify-items: start; }
   .att-tags { width: 100%; justify-content: flex-start; padding-inline-start: 50px; }
   .att-times { padding-inline-start: 50px; order: 3; width: 100%; grid-auto-flow: column; justify-content: start; gap: 10px; }
   .week-bar { flex-wrap: wrap; }
   .week-print { width: 100%; justify-content: center; }
+  .range-quick, .range-quick > *, .range-print { width: 100%; justify-content: center; }
+  .range-bar .segmented { width: 100%; }
 }
 
 /* ---------- Printed QR sheet (A4 portrait) ---------- */
