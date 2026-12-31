@@ -1414,4 +1414,15 @@ select test.login('رامي أبو عجوة');set role authenticated;
 select test.ok(public.attendance_fill_week((select first from test.shift_fill),array[(select id from test.friday)])=12, 'outside the generation site the week is filled without Friday');
 reset role;
 select test.ok(not exists(select 1 from attendance_punches where employee_id=(select id from test.friday) and extract(dow from at at time zone 'Asia/Gaza')=5), 'no Friday guess outside the generation site');
+-- A person's own hours (update 78): the fill picks times inside their ranges.
+create table test.own as select gen_random_uuid() id;
+grant select on test.own to authenticated;
+insert into employees(id,full_name,role,tracks_attendance,is_active,schedule_id)
+ select id,'دوام خاص تجريبي','staff'::user_role,true,true,(select id from work_schedules where name='دوام كامل') from test.own;
+insert into m2_ops.person_hours select id, date '2026-01-01', '11:45', '12:15', '20:00', '20:15' from test.own;
+select test.login('رامي أبو عجوة');set role authenticated;
+select test.ok(public.attendance_fill_week((select first from test.shift_fill),array[(select id from test.own)])=12, 'own hours fill the work days');
+reset role;
+select test.ok((select bool_and(case when a.kind='in' then (a.at at time zone 'Asia/Gaza')::time between '11:45' and '12:15' else (a.at at time zone 'Asia/Gaza')::time between '20:00' and '20:15' end)
+   from attendance_punches a, test.own o where a.employee_id=o.id), 'the times fall inside the person''s ranges');
 \echo 'ALL CHECKS PASSED'
