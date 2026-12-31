@@ -1381,4 +1381,28 @@ select test.ok((select public.shift_day_start(id,timestamp '2027-01-05 07:00' at
 select test.ok((select public.shift_day_start(id,timestamp '2027-01-05 13:00' at time zone 'Asia/Gaza')=timestamp '2027-01-05 00:00' at time zone 'Asia/Gaza' from test.night),'after 14 hours it is a new day');
 update attendance_punches set at=timestamp '2027-01-04 08:00' at time zone 'Asia/Gaza' where employee_id=(select id from test.night);
 select test.ok((select public.shift_day_start(id,timestamp '2027-01-05 07:00' at time zone 'Asia/Gaza')=timestamp '2027-01-05 00:00' at time zone 'Asia/Gaza' from test.night),'a forgotten morning arrival never becomes a night shift');
+-- Shift workers (update 76): the fill copies their recorded hours, not the office's.
+create table test.shift_fill as select gen_random_uuid() night, gen_random_uuid() site, (select first - 7 from test.flex_week) first;
+grant select on test.shift_fill to authenticated;
+insert into employees(id,full_name,role,tracks_attendance,is_active,schedule_id)
+ select night,'وردية ليل للتعبئة','staff'::user_role,true,true,(select id from work_schedules where name='موقع التوليد') from test.shift_fill
+ union all select site,'وردية صباح للتعبئة','staff',true,true,(select id from work_schedules where name='موقع التوليد') from test.shift_fill;
+-- recorded the week before: nights 22:00 to 07:00, mornings from 07:00 leaving at varying times
+insert into attendance_punches(employee_id,kind,at,method,recorded_by,reason)
+ select e.who, e.kind::punch_kind, ((s.first - 7 + d + e.nxt) + e.t) at time zone 'Asia/Gaza', 'manual', (select id from employees where role='admin' limit 1), 'من الكشف الورقي'
+   from test.shift_fill s cross join generate_series(0,5) d
+  cross join lateral (values (s.night, 'in', time '22:00', 0), (s.night, 'out', time '07:00', 1),
+    (s.site, 'in', time '07:00', 0), (s.site, 'out', (array['16:30','16:00','18:00','17:00','23:30','16:00'])[d+1]::time, 0)) e(who, kind, t, nxt);
+-- an office-hours guess already sitting on the first day
+insert into attendance_punches(employee_id,kind,at,method,recorded_by,reason)
+ select night, k.kind::punch_kind, (first + k.t) at time zone 'Asia/Gaza', 'manual', (select id from employees where role='admin' limit 1), 'تعبئة أسبوعية تقديرية باعتماد المدير'
+   from test.shift_fill, (values ('in', time '08:10'), ('out', time '16:00')) k(kind, t);
+select test.login('رامي أبو عجوة');set role authenticated;
+select test.ok(public.attendance_fill_week((select first from test.shift_fill),array[(select night from test.shift_fill),(select site from test.shift_fill)])=28, 'shift workers are filled for seven days each');
+select test.ok(public.attendance_fill_week((select first from test.shift_fill),array[(select night from test.shift_fill),(select site from test.shift_fill)])=0, 'filling shifts again adds nothing');
+reset role;
+select test.ok((select count(*)=14 and bool_and((a.kind='in' and (a.at at time zone 'Asia/Gaza')::time='22:00') or (a.kind='out' and (a.at at time zone 'Asia/Gaza')::time='07:00'))
+   from attendance_punches a, test.shift_fill s where a.employee_id=s.night and a.reason like 'تعبئة%'), 'night shift hours are copied and the office guess is replaced');
+select test.ok((select count(*)=14 and bool_and((a.at at time zone 'Asia/Gaza')::time=case when a.kind='in' then time '07:00' else time '16:00' end)
+   from attendance_punches a, test.shift_fill s where a.employee_id=s.site and a.reason like 'تعبئة%'), 'morning shift takes the usual departure, not the odd late one');
 \echo 'ALL CHECKS PASSED'
