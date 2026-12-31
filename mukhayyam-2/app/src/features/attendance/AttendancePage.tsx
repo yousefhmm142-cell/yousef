@@ -32,6 +32,7 @@ import { statusTone,useAttendanceData,type Data } from './attendanceData'
 import { DayDialog } from './DayDialog'
 import { InOut } from './InOut'
 import { RangeSheet } from './RangeSheet'
+import { WeekTable, type WeekRow } from './WeekTable'
 import { SheetAndPhones } from './SheetAndPhones'
 
 type Tab = 'today' | 'week' | 'range' | 'sheet'
@@ -255,7 +256,7 @@ function WeekSheet({ data, onOpen }: { data: Data; onOpen(e: Employee, date: ISO
 function WeekPrint({ days, rows, label, title, scheduleOf }: {
   title: string
   days: ISODate[]
-  rows: Array<{ e: Employee; results: DayResult[]; totals: ReturnType<typeof weekTotals> }>
+  rows: WeekRow[]
   label: string
   scheduleOf(e: Employee): Schedule | undefined
 }) {
@@ -269,39 +270,7 @@ function WeekPrint({ days, rows, label, title, scheduleOf }: {
         </div>
         <div className="ps-date">طُبع: <span className="num">{stamp(new Date().toISOString())}</span></div>
       </header>
-      <table className="att-print">
-        <colgroup>
-          <col style={{ width: '3%' }} />
-          <col style={{ width: '18%' }} />
-          {days.map((d) => <col key={d} style={{ width: `${69 / days.length}%` }} />)}
-          <col style={{ width: '5%' }} />
-          <col style={{ width: '5%' }} />
-        </colgroup>
-        <thead>
-          <tr>
-            <th>م</th>
-            <th>الموظف</th>
-            {days.map((d) => <th key={d}>{formatWeekday(isoNoon(d))}<br /><span className="num">{describeDay(d).date.replace(/ \d{4}$/, '')}</span></th>)}
-            <th>حضور</th>
-            <th>غياب</th>
-          </tr>
-        </thead>
-        <tbody>
-          {rows.map(({ e, results, totals }, n) => (
-            <tr key={e.id}>
-              <td className="num">{n + 1}</td>
-              <td className="ap-name">{e.fullName}<br /><small>{[e.jobTitle, scheduleOf(e)?.name].filter(Boolean).join(' · ')}</small></td>
-              {results.map((d) => (
-                <td key={d.date} className="num">
-                  {d.inAt ? <InOut inAt={d.inAt} outAt={d.outAt} /> : d.status === 'future' ? '' : d.status === 'leave' && d.leave ? <>{leaveLabel[d.leave.type]}{d.leave.notes && <small className="ap-why">{d.leave.notes}</small>}</> : statusLabel[d.status]}
-                </td>
-              ))}
-              <td className="num">{totals.present}</td>
-              <td className="num">{totals.absent}</td>
-            </tr>
-          ))}
-        </tbody>
-      </table>
+      <WeekTable days={days} rows={rows} scheduleOf={scheduleOf} />
       <SignFooter />
     </div>
   )

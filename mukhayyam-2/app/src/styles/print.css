@@ -42,17 +42,10 @@
 .print-sheet .t-out { color: #7A1E55; }
 .print-sheet { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
 
-/* Attendance over a picked period: many narrow day columns. */
-.print-sheet table.att-range { margin-bottom: 10px; }
-.print-sheet table.att-range th, .print-sheet table.att-range td { padding: 2px 1px; font-size: 8.5pt; overflow-wrap: normal; }
-.print-sheet table.att-range td { height: 24px; font-weight: 700; }
-.print-sheet table.att-range td.ap-name { padding-inline: 4px; overflow-wrap: anywhere; }
-.print-sheet table.att-range .inout { display: grid; justify-items: center; }
-.print-sheet table.att-range .inout b { font-size: 8pt; }
-.print-sheet table.att-range .t-dash { display: none; }
-.print-sheet table.att-person td { height: 22px; }
+/* Attendance over a picked period: the weekly sheet, a page per week. */
+.print-sheet .ps-page + .ps-page { break-before: page; }
+.print-sheet table.att-print + table.att-print { margin-top: 8px; }
 .print-sheet table.att-print tr { break-inside: avoid; }
-.print-sheet .ps-sum { margin: 8px 0 0; font-size: 10.5pt; }
 
 /* The paper form "daily electricians' tasks": the same grid, filled from the system. */
 .print-sheet .tf-meta { display: flex; justify-content: space-between; margin: 0 0 8px; font-size: 12pt; }

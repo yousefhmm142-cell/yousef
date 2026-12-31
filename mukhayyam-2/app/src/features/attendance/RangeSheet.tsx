@@ -9,21 +9,10 @@ import { Button } from '../../ui/primitives'
 import { SignFooter } from '../sheets/signers'
 import { stamp } from '../sheets/ui'
 import { useAttendanceData, type OlderRows } from './attendanceData'
-import { InOut } from './InOut'
-import { chunk, dayMark, rangeDays } from './range'
+import { rangeDays, weeksOf } from './range'
 import { CACHE_DAYS, fetchAttendanceRange } from './repo'
-import { leaveLabel, statusLabel, weekdayOf, weekTotals, type DayResult } from './rules'
-
-/** Working days that fit across one landscape page. */
-const PER_PAGE = 27
-/** Up to this many days the printed cells carry the times; beyond it one letter each. */
-const WITH_TIMES = 10
-
-interface Row {
-  e: Employee
-  results: DayResult[]
-  totals: ReturnType<typeof weekTotals>
-}
+import { leaveLabel, statusLabel, weekdayOf, weekTotals, type DayResult, type Schedule } from './rules'
+import { WeekTable, type WeekRow } from './WeekTable'
 
 const statusText = (d: DayResult) => (d.status === 'leave' && d.leave ? leaveLabel[d.leave.type] : statusLabel[d.status])
 const shortDate = (d: ISODate) => `${Number(d.slice(8))}/${Number(d.slice(5, 7))}`
@@ -65,17 +54,16 @@ export function RangeSheet({ onOpen }: { onOpen(e: Employee, date: ISODate): voi
   const isIdle = (e: Employee) => (data.scheduleOf(e)?.name ?? '').includes('بطالة')
   const inGroup = data.people.filter((e) => (group === 'idle') === isIdle(e))
   const one = inGroup.find((e) => e.id === who)
-  const rows: Row[] = missing
+  const rows: WeekRow[] = missing
     ? []
     : (one ? [one] : inGroup).map((e) => {
         const results = days.map((d) => data.day(e, d)).filter((x): x is DayResult => !!x)
         return { e, results, totals: weekTotals(results) }
       })
-  // Friday is not a column; it shows for one person only when they actually came.
-  const columns = days.filter((d) => weekdayOf(d) !== 5)
+  // Friday shows for one person only when they actually came.
   const list = one ? (rows[0]?.results ?? []).filter((d) => d.status !== 'future' && (weekdayOf(d.date) !== 5 || d.inAt)) : []
-  const period = start && end ? `من ${describeDay(start).date} إلى ${describeDay(end).date}` : ''
-  const title = `${group === 'idle' ? 'كشف حضور وغياب البطالة' : 'كشف الحضور والغياب للموظفين'} · مخيم (2)`
+  const period = start && end ? fromTo(start, end) : ''
+  const title = `${group === 'idle' ? 'كشف حضور وانصراف البطالة' : 'كشف الحضور والانصراف للموظفين'} · مخيم (2)`
 
   function month(back: 0 | 1) {
     const first = `${today.slice(0, 8)}01`
@@ -169,97 +157,88 @@ export function RangeSheet({ onOpen }: { onOpen(e: Employee, date: ISODate): voi
       )}
 
       {rows.length > 0 && (
-        <div className={one ? 'print-sheet' : 'print-sheet landscape'} aria-hidden="true">
-          <header className="ps-head">
-            <img src="/logo.webp" alt="" className="ps-logo" />
-            <div className="ps-title">
-              <b>{one ? `كشف حضور وغياب: ${one.fullName}` : title}</b>
-              <span className="num">{period}</span>
-            </div>
-            <div className="ps-date">طُبع: <span className="num">{stamp(new Date().toISOString())}</span></div>
-          </header>
-          {one ? <PersonPrint list={list} totals={rows[0]!.totals} /> : <GroupPrint columns={columns} rows={rows} />}
-          <SignFooter />
+        <div className="print-sheet landscape" aria-hidden="true">
+          <PeriodPrint name={one?.fullName} title={title} period={period} days={days} rows={rows} scheduleOf={data.scheduleOf} />
         </div>
       )}
     </>
   )
 }
 
-/** One person: a line per day with the times. */
-function PersonPrint({ list, totals }: { list: DayResult[]; totals: Row['totals'] }) {
+function PrintHead({ title, label }: { title: string; label: string }) {
   return (
-    <>
-      <table className="att-print att-person">
-        <thead><tr><th>اليوم</th><th>التاريخ</th><th>الحضور</th><th>الانصراف</th><th>الحالة</th></tr></thead>
-        <tbody>
-          {list.map((d) => (
-            <tr key={d.date}>
-              <td>{formatWeekday(isoNoon(d.date))}</td>
-              <td className="num">{describeDay(d.date).date}</td>
-              <td className="num">{d.inAt && <span className="inout"><b className="t-in">{clock12(d.inAt)}</b></span>}</td>
-              <td className="num">{d.outAt && <span className="inout"><b className="t-out">{clock12(d.outAt)}</b></span>}</td>
-              <td>{statusText(d)}{d.status === 'leave' && d.leave?.notes && <small className="ap-why">{d.leave.notes}</small>}</td>
-            </tr>
-          ))}
-        </tbody>
-      </table>
-      <p className="ps-sum">أيام الحضور: <b className="num">{totals.present}</b> · الغياب: <b className="num">{totals.absent}</b> · الإجازة: <b className="num">{totals.leave}</b></p>
-    </>
+    <header className="ps-head">
+      <img src="/logo.webp" alt="" className="ps-logo" />
+      <div className="ps-title">
+        <b>{title}</b>
+        <span className="num">{label}</span>
+      </div>
+      <div className="ps-date">طُبع: <span className="num">{stamp(new Date().toISOString())}</span></div>
+    </header>
   )
 }
 
-/** Everyone: names down, days across, as many pages as the period needs, then the totals. */
-function GroupPrint({ columns, rows }: { columns: ISODate[]; rows: Row[] }) {
-  const pages = chunk(columns, PER_PAGE)
-  const times = columns.length <= WITH_TIMES
+const fromTo = (a: ISODate, b: ISODate) => `من ${describeDay(a).date} إلى ${describeDay(b).date}`
+
+/**
+ * On paper the period is the weekly sheet, week after week: the same head, table and signatures.
+ * Everyone: a page per week. One person: their weeks under each other. The period's totals close it.
+ */
+function PeriodPrint({ name, title, period, days, rows, scheduleOf }: {
+  name?: string
+  title: string
+  period: string
+  days: ISODate[]
+  rows: WeekRow[]
+  scheduleOf(e: Employee): Schedule | undefined
+}) {
+  const weeks = weeksOf(days).flatMap((week) => {
+    const inWeek = new Set(week)
+    const cut = rows.map(({ e, results }) => {
+      const own = results.filter((r) => inWeek.has(r.date))
+      return { e, results: own.filter((r) => weekdayOf(r.date) !== 5), totals: weekTotals(own) }
+    })
+    const columns = week.filter((d) => weekdayOf(d) !== 5)
+    // A week nobody has anything in (before the system was used) is not worth paper.
+    const empty = cut.every((r) => r.results.every((d) => d.status === 'future'))
+    return columns.length && !empty ? [{ columns, cut }] : []
+  })
+  const totals = (
+    <table className="att-print">
+      <thead><tr><th>الموظف</th><th>أيام الحضور</th><th>الغياب</th><th>الإجازة</th></tr></thead>
+      <tbody>
+        {rows.map(({ e, totals: t }) => (
+          <tr key={e.id}><td className="ap-name">{e.fullName}</td><td className="num">{t.present}</td><td className="num">{t.absent}</td><td className="num">{t.leave}</td></tr>
+        ))}
+      </tbody>
+    </table>
+  )
+  if (name) {
+    return (
+      <>
+        <PrintHead title={`كشف حضور وانصراف: ${name}`} label={period} />
+        {weeks.map((w) => <WeekTable key={w.columns[0]} days={w.columns} rows={w.cut} scheduleOf={scheduleOf} />)}
+        {totals}
+        <SignFooter />
+      </>
+    )
+  }
   return (
     <>
-      {pages.map((days) => (
-        <table key={days[0]} className="att-print att-range">
-          <colgroup>
-            <col style={{ width: '3%' }} />
-            <col style={{ width: '16%' }} />
-            {days.map((d) => <col key={d} style={{ width: `${68 / days.length}%` }} />)}
-            {pages.length === 1 && <><col style={{ width: '4.5%' }} /><col style={{ width: '4.5%' }} /><col style={{ width: '4%' }} /></>}
-          </colgroup>
-          <thead>
-            <tr>
-              <th>م</th>
-              <th>الموظف</th>
-              {days.map((d) => <th key={d}>{times && <>{formatWeekday(isoNoon(d))}<br /></>}<span className="num">{shortDate(d)}</span></th>)}
-              {pages.length === 1 && <><th>حضور</th><th>غياب</th><th>إجازة</th></>}
-            </tr>
-          </thead>
-          <tbody>
-            {rows.map(({ e, results, totals }, n) => {
-              const byDate = new Map(results.map((r) => [r.date, r]))
-              return (
-                <tr key={e.id}>
-                  <td className="num">{n + 1}</td>
-                  <td className="ap-name">{e.fullName}</td>
-                  {days.map((date) => {
-                    const d = byDate.get(date)
-                    return <td key={date}>{!d ? '' : times && d.inAt ? <InOut inAt={d.inAt} outAt={d.outAt} /> : times ? statusText(d) : dayMark[d.status]}</td>
-                  })}
-                  {pages.length === 1 && <><td className="num">{totals.present}</td><td className="num">{totals.absent}</td><td className="num">{totals.leave}</td></>}
-                </tr>
-              )
-            })}
-          </tbody>
-        </table>
+      {weeks.map((w) => (
+        <section key={w.columns[0]} className="ps-page">
+          <PrintHead title={title} label={fromTo(w.columns[0]!, w.columns[w.columns.length - 1]!)} />
+          <WeekTable days={w.columns} rows={w.cut} scheduleOf={scheduleOf} />
+          <SignFooter />
+        </section>
       ))}
-      {pages.length > 1 && (
-        <table className="att-print att-totals">
-          <thead><tr><th>الموظف</th><th>أيام الحضور</th><th>الغياب</th><th>الإجازة</th></tr></thead>
-          <tbody>
-            {rows.map(({ e, totals }) => (
-              <tr key={e.id}><td className="ap-name">{e.fullName}</td><td className="num">{totals.present}</td><td className="num">{totals.absent}</td><td className="num">{totals.leave}</td></tr>
-            ))}
-          </tbody>
-        </table>
+      {weeks.length > 1 && (
+        <section className="ps-page">
+          <PrintHead title={`مجموع الفترة · ${title}`} label={period} />
+          {totals}
+          <SignFooter />
+        </section>
       )}
-      {!times && <p className="ps-sum">ح = حاضر · غ = غائب · إ = إجازة أو إذن · ع = عطلة رسمية · – = لا دوام</p>}
     </>
   )
 }

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { chunk, rangeDays } from './range'
+import { rangeDays, weeksOf } from './range'
 
 describe('attendance period', () => {
   it('lists every day of the period, whichever end is typed first', () => {
@@ -14,7 +14,8 @@ describe('attendance period', () => {
     expect(rangeDays('2026-01-01', '2027-01-01')).toHaveLength(366)
     expect(rangeDays('2026-01-01', '2027-01-02')).toEqual([])
   })
-  it('splits a long period into pages', () => {
-    expect(chunk([1, 2, 3, 4, 5], 2)).toEqual([[1, 2], [3, 4], [5]])
+  it('cuts the period into weeks starting Saturday', () => {
+    // 31 December 2026 is a Thursday.
+    expect(weeksOf(rangeDays('2026-12-31', '2027-01-03'))).toEqual([['2026-12-31', '2027-01-01'], ['2027-01-02', '2027-01-03']])
   })
 })

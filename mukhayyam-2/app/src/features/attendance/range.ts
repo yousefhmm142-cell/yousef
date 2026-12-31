@@ -1,5 +1,5 @@
 import { addDays, isISODate, type ISODate } from '../../lib/dates'
-import type { DayStatus } from './rules'
+import { weekStart } from './rules'
 
 /** The longest period one sheet takes (a year). */
 export const MAX_RANGE_DAYS = 366
@@ -12,20 +12,9 @@ export function rangeDays(a: string, b: string): ISODate[] {
   return count > MAX_RANGE_DAYS ? [] : Array.from({ length: count }, (_, i) => addDays(from, i))
 }
 
-export function chunk<T>(list: T[], size: number): T[][] {
-  return Array.from({ length: Math.ceil(list.length / size) }, (_, i) => list.slice(i * size, (i + 1) * size))
-}
-
-/** One letter per day on the printed period sheet. */
-export const dayMark: Record<DayStatus, string> = {
-  present: 'ح',
-  late: 'ح',
-  working: 'ح',
-  no_out: 'ح',
-  absent: 'غ',
-  leave: 'إ',
-  holiday: 'ع',
-  off: '–',
-  pending: '',
-  future: '',
+/** The period cut into work weeks (Saturday first), so it prints like the weekly sheet. */
+export function weeksOf(days: ISODate[]): ISODate[][] {
+  const weeks = new Map<ISODate, ISODate[]>()
+  for (const d of days) weeks.set(weekStart(d), [...(weeks.get(weekStart(d)) ?? []), d])
+  return [...weeks.values()]
 }
