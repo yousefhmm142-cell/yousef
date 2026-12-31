@@ -1,10 +1,12 @@
-import { Printer } from 'lucide-react'
+import { MessageCircle, Printer } from 'lucide-react'
 import { Fragment, useEffect, useState } from 'react'
 import { isDemo } from '../../config'
 import { addDays, describeDay, isoNoon, todayISO, type ISODate } from '../../lib/dates'
 import { clock12, formatWeekday } from '../../lib/format'
+import { sendSheetOnWhatsApp } from '../../lib/sheetPdf'
 import type { Employee } from '../../types'
 import { Segmented } from '../../ui/form'
+import { useToast } from '../../ui/Toast'
 import { Button } from '../../ui/primitives'
 import { SignFooter } from '../sheets/signers'
 import { stamp } from '../sheets/ui'
@@ -23,6 +25,8 @@ export function RangeSheet({ onOpen }: { onOpen(e: Employee, date: ISODate): voi
   const [to, setTo] = useState<ISODate>(today)
   const [group, setGroup] = useState<SheetChoice>('all')
   const [who, setWho] = useState('')
+  const [sharing, setSharing] = useState(false)
+  const toast = useToast()
   const days = rangeDays(from, to)
   const start = days[0]
   const end = days[days.length - 1]
@@ -59,11 +63,24 @@ export function RangeSheet({ onOpen }: { onOpen(e: Employee, date: ISODate): voi
         const results = days.map((d) => data.day(e, d)).filter((x): x is DayResult => !!x)
         return { e, results, totals: weekTotals(results) }
       })
-  // Off the site, Friday shows for one person only when they actually came.
-  const list = one ? (rows[0]?.results ?? []).filter((d) => d.status !== 'future' && (isColumn(d.date, groupFor(one)) || d.inAt)) : []
+  const list = one ? (rows[0]?.results ?? []) : []
   const period = start && end ? fromTo(start, end) : ''
   const title = `${sheetName(group)} · مخيم (2)`
   const groups = one ? [groupFor(one)] : sheetGroups(group)
+
+  async function sendPdf() {
+    const el = document.querySelector<HTMLElement>('.print-sheet')
+    if (!el || !start || !end) return
+    setSharing(true)
+    try {
+      const res = await sendSheetOnWhatsApp(el, `كشف الحضور ${start} - ${end}.pdf`, `${one ? one.fullName : title} · ${period}`)
+      if (res === 'saved') toast('نزّل ملف PDF وانفتح واتساب، أرفق الملف بالمحادثة.')
+    } catch {
+      toast('تعذّر تجهيز ملف PDF. حاول مرة أخرى.', 'danger')
+    } finally {
+      setSharing(false)
+    }
+  }
 
   function month(back: 0 | 1) {
     const first = `${today.slice(0, 8)}01`
@@ -95,6 +112,7 @@ export function RangeSheet({ onOpen }: { onOpen(e: Employee, date: ISODate): voi
           <Button variant="secondary" onClick={() => month(1)}>الشهر الماضي</Button>
         </div>
         <Button variant="primary" icon={<Printer size={17} />} disabled={!rows.length || !days.length} onClick={() => window.print()} className="range-print">طباعة الفترة</Button>
+        <Button variant="secondary" busy={sharing} icon={<MessageCircle size={17} />} disabled={!rows.length || !days.length} onClick={() => void sendPdf()} className="range-pdf">إرسال PDF</Button>
       </div>
 
       {!days.length ? (
@@ -133,7 +151,7 @@ export function RangeSheet({ onOpen }: { onOpen(e: Employee, date: ISODate): voi
                     </th>
                     <td className="num t-in">{d.inAt ? clock12(d.inAt) : '—'}</td>
                     <td className="num t-out">{d.outAt ? clock12(d.outAt) : '—'}</td>
-                    <td>{dayLabel(d, data.scheduleOf(one)?.workDays)}</td>
+                    <td>{dayLabel(d, data.scheduleOf(one)?.workDays) || '—'}</td>
                   </tr>
                 ))}
               </tbody>
@@ -204,10 +222,9 @@ function PeriodPrint({ groups, name, title, period, days, rows, scheduleOf }: {
         return { e, results: own.filter((r) => isColumn(r.date, g)), totals: weekTotals(own) }
       }),
     })).filter((t) => t.rows.length && t.days.length)
-    // A week nobody has anything in (before the system was used) is not worth paper.
-    const empty = tables.every((t) => t.rows.every((r) => r.results.every((d) => d.status === 'future')))
+    // Every day of the period is on paper, with or without scans.
     const columns = week.filter((d) => tables.some((t) => t.days.includes(d)))
-    return tables.length && !empty ? [{ columns, tables }] : []
+    return tables.length ? [{ columns, tables }] : []
   })
   const totals = groups.filter((g) => inGroup(g).length).map((g) => (
     <table key={g} className="att-print">

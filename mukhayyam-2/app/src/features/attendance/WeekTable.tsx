@@ -1,4 +1,4 @@
-import { describeDay, isoNoon, type ISODate } from '../../lib/dates'
+import { describeDay, isoNoon, todayISO, type ISODate } from '../../lib/dates'
 import { formatWeekday } from '../../lib/format'
 import type { Employee } from '../../types'
 import { InOut } from './InOut'
@@ -47,7 +47,7 @@ export function WeekTable({ days, rows, scheduleOf }: { days: ISODate[]; rows: W
             <td className="ap-name">{e.fullName}{jobOf(e) && <small>{jobOf(e)}</small>}</td>
             {results.map((d) => (
               <td key={d.date} className="num">
-                {d.inAt ? <InOut inAt={d.inAt} outAt={d.outAt} /> : <>{dayLabel(d, scheduleOf(e)?.workDays)}{d.status === 'leave' && d.leave?.notes && <small className="ap-why">{d.leave.notes}</small>}</>}
+                {d.inAt ? <InOut inAt={d.inAt} outAt={d.outAt} /> : <>{dayLabel(d, scheduleOf(e)?.workDays) || (d.date < todayISO() ? '—' : '')}{d.status === 'leave' && d.leave?.notes && <small className="ap-why">{d.leave.notes}</small>}</>}
               </td>
             ))}
             <td className="num">{totals.present}</td>

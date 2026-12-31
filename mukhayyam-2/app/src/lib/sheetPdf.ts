@@ -1,5 +1,6 @@
 // The printed form as a PDF file, made right on the phone, and sent on WhatsApp.
 // The form is drawn exactly as it prints (same page rules), photographed, and put into a PDF page by page.
+import { pageSlices, type Span } from './pageSlices'
 import { saveFile } from './saveFile'
 
 const PX_PER_MM = 96 / 25.4
@@ -99,18 +100,29 @@ export async function sheetToPdf(sheet: HTMLElement): Promise<Blob> {
 
     const { default: html2canvas } = await import('html2canvas-pro')
     const scale = 2
-    const full = await html2canvas(doc.getElementById('m2-page')!, { scale, backgroundColor: '#ffffff', logging: false, windowWidth: pageWpx })
-    const sliceH = pageHpx * scale
-    const count = Math.max(1, Math.ceil(full.height / sliceH))
+    const root = doc.getElementById('m2-page')!
+    const margin = Math.round(marginMm * PX_PER_MM)
+    const usable = pageHpx - 2 * margin
+    const zero = root.getBoundingClientRect().top
+    const span = (el: Element): Span => {
+      const r = el.getBoundingClientRect()
+      return [Math.floor(r.top - zero), Math.ceil(r.bottom - zero)]
+    }
+    const weeks = Array.from(root.querySelectorAll('.ps-page'), span)
+    const sections: Span[] = weeks.length ? weeks : [[margin, root.scrollHeight - margin]]
+    const rows = Array.from(root.querySelectorAll('tr, .ps-head, .ps-foot, .tf-sign, table.slip'), span)
     const pages: Array<{ jpeg: Uint8Array; w: number; h: number }> = []
-    for (let i = 0; i < count; i++) {
+    // Drawn a page at a time: one picture of a long form is more than a phone can hold.
+    for (const [start, end] of pageSlices(sections, rows, usable)) {
+      const part = await html2canvas(root, { scale, backgroundColor: '#ffffff', logging: false, windowWidth: pageWpx, y: start, height: end - start })
       const c = document.createElement('canvas')
-      c.width = full.width
-      c.height = sliceH
+      c.width = pageWpx * scale
+      c.height = pageHpx * scale
       const g = c.getContext('2d')!
       g.fillStyle = '#fff'
       g.fillRect(0, 0, c.width, c.height)
-      g.drawImage(full, 0, i * sliceH, full.width, Math.min(sliceH, full.height - i * sliceH), 0, 0, full.width, Math.min(sliceH, full.height - i * sliceH))
+      const k = Math.min(1, usable / (end - start))
+      g.drawImage(part, (c.width - part.width * k) / 2, margin * scale, part.width * k, part.height * k)
       const blob = await new Promise<Blob | null>((r) => c.toBlob(r, 'image/jpeg', 0.92))
       if (!blob) throw new Error('no_picture')
       pages.push({ jpeg: new Uint8Array(await blob.arrayBuffer()), w: c.width, h: c.height })

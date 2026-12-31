@@ -52,6 +52,7 @@ table.week { width: 100%; border-collapse: collapse; min-width: 900px; }
 
 .range-bar { display: flex; flex-wrap: wrap; align-items: end; gap: 10px; padding: 12px 14px; }
 .range-bar .field { flex: 1 1 150px; min-width: 0; margin: 0; }
+.range-bar .field .input { width: 100%; min-width: 0; }
 .range-quick { display: flex; gap: 8px; }
 .range-print { margin-inline-start: auto; }
 .range-card { padding: 0; overflow: hidden; }
@@ -88,7 +89,9 @@ table.range { width: 100%; border-collapse: collapse; }
   .att-times { padding-inline-start: 50px; order: 3; width: 100%; grid-auto-flow: column; justify-content: start; gap: 10px; }
   .week-bar { flex-wrap: wrap; }
   .week-print { width: 100%; justify-content: center; }
-  .range-quick, .range-quick > *, .range-print { width: 100%; justify-content: center; }
+  .range-quick, .range-quick > *, .range-print, .range-pdf { width: 100%; justify-content: center; }
+  /* Date boxes have a width of their own: one per line, or they sit on each other. */
+  .range-bar .field { flex-basis: 100%; }
   .week-bar .segmented, .range-bar .segmented { width: 100%; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); border-radius: 22px; }
 }
 
