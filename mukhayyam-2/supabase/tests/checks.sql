@@ -1405,4 +1405,13 @@ select test.ok((select count(*)=14 and bool_and((a.kind='in' and (a.at at time z
    from attendance_punches a, test.shift_fill s where a.employee_id=s.night and a.reason like 'تعبئة%'), 'night shift hours are copied and the office guess is replaced');
 select test.ok((select count(*)=14 and bool_and((a.at at time zone 'Asia/Gaza')::time=case when a.kind='in' then time '07:00' else time '16:00' end)
    from attendance_punches a, test.shift_fill s where a.employee_id=s.site and a.reason like 'تعبئة%'), 'morning shift takes the usual departure, not the odd late one');
+-- Fridays (update 77): filled for the generation site only.
+create table test.friday as select gen_random_uuid() id;
+grant select on test.friday to authenticated;
+insert into employees(id,full_name,role,tracks_attendance,is_active,schedule_id)
+ select id,'جمعة خارج التوليد','staff'::user_role,true,true,(select id from work_schedules where name='بطالة مع الجمعة') from test.friday;
+select test.login('رامي أبو عجوة');set role authenticated;
+select test.ok(public.attendance_fill_week((select first from test.shift_fill),array[(select id from test.friday)])=12, 'outside the generation site the week is filled without Friday');
+reset role;
+select test.ok(not exists(select 1 from attendance_punches where employee_id=(select id from test.friday) and extract(dow from at at time zone 'Asia/Gaza')=5), 'no Friday guess outside the generation site');
 \echo 'ALL CHECKS PASSED'
