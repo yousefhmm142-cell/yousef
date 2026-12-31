@@ -1371,4 +1371,5 @@ select test.login('رامي أبو عجوة');set role authenticated;
 select test.ok(public.attendance_fill_week((select first from test.flex_week),array[(select id from test.site)])=14, 'a site week is filled on all seven days');
 select test.ok((select count(*)=2 from attendance_punches where employee_id=(select id from test.site) and extract(dow from at at time zone 'Asia/Gaza')=5), 'the site Friday is filled');
 reset role;
+select test.ok((select cardinality(work_days)=7 and name like '%بطالة%' from work_schedules where name='بطالة مع الجمعة'), 'some of the idle group work Fridays');
 \echo 'ALL CHECKS PASSED'

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { dayResult, gazaToIso, weekDays, weekStart, weekTotals, type Punch, type Schedule, groupOf, isColumn } from './rules'
+import { dayResult, gazaToIso, weekDays, weekStart, weekTotals, type Punch, type Schedule, groupOf, isColumn, type DayResult, dayLabel } from './rules'
 
 const full: Schedule = { id: 1, name: 'دوام كامل', start: '08:00', end: '17:00', graceMinutes: 10, absentAfter: '10:00', overtimeMinMinutes: 15, overtimeRoundMinutes: 15, workDays: [6, 0, 1, 2, 3, 4] }
 const p = (kind: 'in' | 'out', date: string, time: string): Punch => ({ id: `${kind}${time}`, employeeId: 'e', kind, at: gazaToIso(date, time), method: 'qr', reason: null, recordedBy: null })
@@ -57,9 +57,15 @@ describe('attendance rules', () => {
 })
 
 describe('the printed sheets', () => {
-  it('puts each set of hours on its own sheet, with Friday on the generation site only', () => {
+  it('puts each set of hours on its own sheet, with Friday on the site and «بطالة» only', () => {
     expect([groupOf('دوام كامل'), groupOf('بطالة'), groupOf('موقع التوليد'), groupOf(undefined)]).toEqual(['staff', 'idle', 'site', 'staff'])
     // 1 January 2027 is a Friday.
     expect([isColumn('2027-01-01', 'staff'), isColumn('2027-01-01', 'site'), isColumn('2027-01-02', 'idle')]).toEqual([false, true, true])
+    expect(isColumn('2027-01-01', 'idle')).toBe(true)
+    expect(groupOf('بطالة مع الجمعة')).toBe('idle')
+  })
+  it('writes «إجازة» on a Friday the person does not work', () => {
+    const friday = { date: '2027-01-01', status: 'off' } as DayResult
+    expect([dayLabel(friday, [6, 0, 1, 2, 3, 4]), dayLabel({ ...friday, status: 'absent' }, [5]), dayLabel({ ...friday, date: '2027-01-02' }, [6])]).toEqual(['إجازة', 'غائب', 'لا دوام'])
   })
 })

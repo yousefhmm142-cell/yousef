@@ -67,19 +67,20 @@ export const toMinutes = (t: string) => {
   const [h, m] = t.split(':').map(Number)
   return h! * 60 + m!
 }
-/** The three printed sheets, told apart by the name of the person's hours. */
+/** The three groups, told apart by the name of the person's hours. */
 export type SheetGroup = 'staff' | 'idle' | 'site'
+export type SheetChoice = SheetGroup | 'all'
 export const groupOf = (scheduleName = ''): SheetGroup => (scheduleName.includes('بطالة') ? 'idle' : scheduleName.includes('التوليد') ? 'site' : 'staff')
-export const groupOptions: Array<{ value: SheetGroup; label: string }> = [
+/** Printed in this order, one table under the other. */
+export const sheetGroups = (choice: SheetChoice): SheetGroup[] => (choice === 'all' ? ['staff', 'site', 'idle'] : [choice])
+export const groupOptions: Array<{ value: SheetChoice; label: string }> = [
+  { value: 'all', label: 'الكل' },
   { value: 'staff', label: 'الموظفون' },
-  { value: 'idle', label: 'البطالة' },
   { value: 'site', label: 'موقع التوليد' },
+  { value: 'idle', label: 'البطالة' },
 ]
-export const groupTitle: Record<SheetGroup, string> = {
-  staff: 'كشف الحضور والانصراف للموظفين',
-  idle: 'كشف حضور وانصراف البطالة',
-  site: 'كشف حضور وانصراف موظفي موقع التوليد',
-}
+/** The paper never names the groups (the office's wish): one title, separate tables. */
+export const sheetName = (choice: SheetChoice) => (choice === 'staff' ? 'كشف الحضور والانصراف للموظفين' : 'كشف الحضور والانصراف')
 
 /** 0 = Sunday ... 6 = Saturday */
 export const weekdayOf = (date: ISODate) => isoNoon(date).getUTCDay()
@@ -87,8 +88,8 @@ export const weekdayOf = (date: ISODate) => isoNoon(date).getUTCDay()
 /** The Saturday that starts the work week of a day. */
 export const weekStart = (date: ISODate): ISODate => addDays(date, -((weekdayOf(date) + 1) % 7))
 export const weekDays = (date: ISODate): ISODate[] => Array.from({ length: 7 }, (_, i) => addDays(weekStart(date), i))
-/** Friday is not a column, except on the generation site's sheet. */
-export const isColumn = (date: ISODate, group: SheetGroup) => group === 'site' || weekdayOf(date) !== 5
+/** Friday is a column for the generation site and «بطالة», not for the office staff. */
+export const isColumn = (date: ISODate, group: SheetGroup) => group !== 'staff' || weekdayOf(date) !== 5
 
 export function dayResult(a: {
   date: ISODate
@@ -177,4 +178,11 @@ export function gazaToIso(date: ISODate, time: string): string {
     guess -= diff * 60_000
   }
   return new Date(guess).toISOString()
+}
+
+/** What a box without a scan says. A Friday that is not one of the person's days reads «إجازة». */
+export function dayLabel(d: DayResult, workDays: number[] = []): string {
+  if (d.status === 'leave' && d.leave) return leaveLabel[d.leave.type]
+  if ((d.status === 'off' || d.status === 'future') && weekdayOf(d.date) === 5 && !workDays.includes(5)) return 'إجازة'
+  return statusLabel[d.status]
 }

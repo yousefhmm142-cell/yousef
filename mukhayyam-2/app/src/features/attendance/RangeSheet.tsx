@@ -1,5 +1,5 @@
 import { Printer } from 'lucide-react'
-import { useEffect, useState } from 'react'
+import { Fragment, useEffect, useState } from 'react'
 import { isDemo } from '../../config'
 import { addDays, describeDay, isoNoon, todayISO, type ISODate } from '../../lib/dates'
 import { clock12, formatWeekday } from '../../lib/format'
@@ -11,10 +11,9 @@ import { stamp } from '../sheets/ui'
 import { sheetPeople, useAttendanceData, type OlderRows } from './attendanceData'
 import { rangeDays, weeksOf } from './range'
 import { CACHE_DAYS, fetchAttendanceRange } from './repo'
-import { groupOptions, groupTitle, isColumn, leaveLabel, statusLabel, weekTotals, type DayResult, type Schedule, type SheetGroup } from './rules'
-import { WeekTable, type WeekRow } from './WeekTable'
+import { dayLabel, groupOf, groupOptions, isColumn, sheetGroups, sheetName, weekTotals, type DayResult, type Schedule, type SheetChoice, type SheetGroup } from './rules'
+import { WeekTable, type SheetTable, type WeekRow } from './WeekTable'
 
-const statusText = (d: DayResult) => (d.status === 'leave' && d.leave ? leaveLabel[d.leave.type] : statusLabel[d.status])
 const shortDate = (d: ISODate) => `${Number(d.slice(8))}/${Number(d.slice(5, 7))}`
 
 /** Attendance over any period the manager picks, on screen and on paper. */
@@ -22,7 +21,7 @@ export function RangeSheet({ onOpen }: { onOpen(e: Employee, date: ISODate): voi
   const today = todayISO()
   const [from, setFrom] = useState<ISODate>(() => `${today.slice(0, 8)}01`)
   const [to, setTo] = useState<ISODate>(today)
-  const [group, setGroup] = useState<SheetGroup>('staff')
+  const [group, setGroup] = useState<SheetChoice>('all')
   const [who, setWho] = useState('')
   const days = rangeDays(from, to)
   const start = days[0]
@@ -51,7 +50,8 @@ export function RangeSheet({ onOpen }: { onOpen(e: Employee, date: ISODate): voi
   const data = useAttendanceData(loaded?.rows)
   const missing = !!key && !loaded?.rows
 
-  const inGroup = sheetPeople(data, group)
+  const inGroup = sheetGroups(group).flatMap((g) => sheetPeople(data, g))
+  const groupFor = (e: Employee) => groupOf(data.scheduleOf(e)?.name)
   const one = inGroup.find((e) => e.id === who)
   const rows: WeekRow[] = missing
     ? []
@@ -60,9 +60,10 @@ export function RangeSheet({ onOpen }: { onOpen(e: Employee, date: ISODate): voi
         return { e, results, totals: weekTotals(results) }
       })
   // Off the site, Friday shows for one person only when they actually came.
-  const list = one ? (rows[0]?.results ?? []).filter((d) => d.status !== 'future' && (isColumn(d.date, group) || d.inAt)) : []
+  const list = one ? (rows[0]?.results ?? []).filter((d) => d.status !== 'future' && (isColumn(d.date, groupFor(one)) || d.inAt)) : []
   const period = start && end ? fromTo(start, end) : ''
-  const title = `${groupTitle[group]} · مخيم (2)`
+  const title = `${sheetName(group)} · مخيم (2)`
+  const groups = one ? [groupFor(one)] : sheetGroups(group)
 
   function month(back: 0 | 1) {
     const first = `${today.slice(0, 8)}01`
@@ -88,7 +89,7 @@ export function RangeSheet({ onOpen }: { onOpen(e: Employee, date: ISODate): voi
             {inGroup.map((e) => <option key={e.id} value={e.id}>{e.fullName}</option>)}
           </select>
         </label>
-        <Segmented<SheetGroup> label="الكشف" value={group} options={groupOptions} onChange={(g) => { setGroup(g); setWho('') }} />
+        <Segmented<SheetChoice> label="الكشف" value={group} options={groupOptions} onChange={(g) => { setGroup(g); setWho('') }} />
         <div className="range-quick">
           <Button variant="secondary" onClick={() => month(0)}>هذا الشهر</Button>
           <Button variant="secondary" onClick={() => month(1)}>الشهر الماضي</Button>
@@ -132,7 +133,7 @@ export function RangeSheet({ onOpen }: { onOpen(e: Employee, date: ISODate): voi
                     </th>
                     <td className="num t-in">{d.inAt ? clock12(d.inAt) : '—'}</td>
                     <td className="num t-out">{d.outAt ? clock12(d.outAt) : '—'}</td>
-                    <td>{statusText(d)}</td>
+                    <td>{dayLabel(d, data.scheduleOf(one)?.workDays)}</td>
                   </tr>
                 ))}
               </tbody>
@@ -156,8 +157,8 @@ export function RangeSheet({ onOpen }: { onOpen(e: Employee, date: ISODate): voi
       )}
 
       {rows.length > 0 && (
-        <div className="print-sheet landscape" aria-hidden="true">
-          <PeriodPrint group={group} name={one?.fullName} title={title} period={period} days={days} rows={rows} scheduleOf={data.scheduleOf} />
+        <div className={`print-sheet landscape${groups.length > 1 ? ' att-compact' : ''}`} aria-hidden="true">
+          <PeriodPrint groups={groups} name={one?.fullName} title={title} period={period} days={days} rows={rows} scheduleOf={data.scheduleOf} />
         </div>
       )}
     </>
@@ -183,8 +184,8 @@ const fromTo = (a: ISODate, b: ISODate) => `من ${describeDay(a).date} إلى $
  * On paper the period is the weekly sheet, week after week: the same head, table and signatures.
  * Everyone: a page per week. One person: their weeks under each other. The period's totals close it.
  */
-function PeriodPrint({ group, name, title, period, days, rows, scheduleOf }: {
-  group: SheetGroup
+function PeriodPrint({ groups, name, title, period, days, rows, scheduleOf }: {
+  groups: SheetGroup[]
   name?: string
   title: string
   period: string
@@ -192,32 +193,38 @@ function PeriodPrint({ group, name, title, period, days, rows, scheduleOf }: {
   rows: WeekRow[]
   scheduleOf(e: Employee): Schedule | undefined
 }) {
+  const inGroup = (g: SheetGroup) => rows.filter((r) => groupOf(scheduleOf(r.e)?.name) === g)
   const weeks = weeksOf(days).flatMap((week) => {
     const inWeek = new Set(week)
-    const cut = rows.map(({ e, results }) => {
-      const own = results.filter((r) => inWeek.has(r.date))
-      return { e, results: own.filter((r) => isColumn(r.date, group)), totals: weekTotals(own) }
-    })
-    const columns = week.filter((d) => isColumn(d, group))
+    const tables: SheetTable[] = groups.map((g) => ({
+      g,
+      days: week.filter((d) => isColumn(d, g)),
+      rows: inGroup(g).map(({ e, results }) => {
+        const own = results.filter((r) => inWeek.has(r.date))
+        return { e, results: own.filter((r) => isColumn(r.date, g)), totals: weekTotals(own) }
+      }),
+    })).filter((t) => t.rows.length && t.days.length)
     // A week nobody has anything in (before the system was used) is not worth paper.
-    const empty = cut.every((r) => r.results.every((d) => d.status === 'future'))
-    return columns.length && !empty ? [{ columns, cut }] : []
+    const empty = tables.every((t) => t.rows.every((r) => r.results.every((d) => d.status === 'future')))
+    const columns = week.filter((d) => tables.some((t) => t.days.includes(d)))
+    return tables.length && !empty ? [{ columns, tables }] : []
   })
-  const totals = (
-    <table className="att-print">
+  const totals = groups.filter((g) => inGroup(g).length).map((g) => (
+    <table key={g} className="att-print">
       <thead><tr><th>الموظف</th><th>أيام الحضور</th><th>الغياب</th><th>الإجازة</th></tr></thead>
       <tbody>
-        {rows.map(({ e, totals: t }) => (
+        {inGroup(g).map(({ e, totals: t }) => (
           <tr key={e.id}><td className="ap-name">{e.fullName}</td><td className="num">{t.present}</td><td className="num">{t.absent}</td><td className="num">{t.leave}</td></tr>
         ))}
       </tbody>
     </table>
-  )
+  ))
+  const sheet = (tables: SheetTable[]) => tables.map((t) => <WeekTable key={t.g} days={t.days} rows={t.rows} scheduleOf={scheduleOf} />)
   if (name) {
     return (
       <>
         <PrintHead title={`كشف حضور وانصراف: ${name}`} label={period} />
-        {weeks.map((w) => <WeekTable key={w.columns[0]} days={w.columns} rows={w.cut} scheduleOf={scheduleOf} />)}
+        {weeks.map((w) => <Fragment key={w.columns[0]}>{sheet(w.tables)}</Fragment>)}
         {totals}
         <SignFooter />
       </>
@@ -228,7 +235,7 @@ function PeriodPrint({ group, name, title, period, days, rows, scheduleOf }: {
       {weeks.map((w) => (
         <section key={w.columns[0]} className="ps-page">
           <PrintHead title={title} label={fromTo(w.columns[0]!, w.columns[w.columns.length - 1]!)} />
-          <WeekTable days={w.columns} rows={w.cut} scheduleOf={scheduleOf} />
+          {sheet(w.tables)}
           <SignFooter />
         </section>
       ))}

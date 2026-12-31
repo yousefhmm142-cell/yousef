@@ -23,7 +23,7 @@ import {
 leaveLabel,
 presentStatuses,
 statusLabel,weekDays,
-groupOptions,isColumn,type SheetGroup,
+dayLabel,groupOptions,isColumn,sheetGroups,sheetName,type SheetChoice,
 weekTotals,
 type DayResult,
 type DayStatus,type Schedule
@@ -32,7 +32,7 @@ import { sheetPeople,statusTone,useAttendanceData,type Data } from './attendance
 import { DayDialog } from './DayDialog'
 import { InOut } from './InOut'
 import { RangeSheet } from './RangeSheet'
-import { WeekTable, type WeekRow } from './WeekTable'
+import { WeekTable, type SheetTable } from './WeekTable'
 import { SheetAndPhones } from './SheetAndPhones'
 
 type Tab = 'today' | 'week' | 'range' | 'sheet'
@@ -153,23 +153,26 @@ function WeekSheet({ data, onOpen }: { data: Data; onOpen(e: Employee, date: ISO
   const [sharing, setSharing] = useState(false)
   const toast = useToast()
   const all = weekDays(anchor)
-  // Three separate sheets: the office staff, the «بطالة» hours, and the generation site (with Friday).
-  // Elsewhere Friday is not shown; extra hours someone works on one still count in the totals.
-  const [group, setGroup] = useState<SheetGroup>('staff')
-  const days = all.filter((d) => isColumn(d, group))
-  const rows = sheetPeople(data, group).map((e) => {
-    const week = all.map((d) => data.day(e, d)).filter((x): x is DayResult => !!x)
-    return { e, results: week.filter((r) => isColumn(r.date, group)), totals: weekTotals(week) }
-  })
-  const last = days[days.length - 1]!
+  // One table per group (staff, generation site, «بطالة»); «الكل» shows and prints them one under the other.
+  const [group, setGroup] = useState<SheetChoice>('all')
+  const tables: SheetTable[] = sheetGroups(group).map((g) => ({
+    g,
+    days: all.filter((d) => isColumn(d, g)),
+    rows: sheetPeople(data, g).map((e) => {
+      const week = all.map((d) => data.day(e, d)).filter((x): x is DayResult => !!x)
+      return { e, results: week.filter((r) => isColumn(r.date, g)), totals: weekTotals(week) }
+    }),
+  })).filter((t) => t.rows.length)
+  const people = tables.flatMap((t) => t.rows.map((r) => r.e.id))
+  const last = tables.some((t) => t.g !== 'staff') ? all[6]! : all[5]!
   const label = `${describeDay(all[0]!).date} ← ${describeDay(last).date}`
-  const sheetTitle = group === 'idle' ? 'كشف حضور وانصراف البطالة الأسبوعي · مخيم (2)' : group === 'site' ? 'كشف حضور وانصراف موقع التوليد الأسبوعي · مخيم (2)' : 'كشف الحضور والانصراف الأسبوعي للموظفين · مخيم (2)'
+  const sheetTitle = `${sheetName(group)} الأسبوعي · مخيم (2)`
   const thisWeek = all.includes(data.today)
 
   async function fillWeek() {
-    if(!await confirmFill({title:'تعبئة الفراغات في هالأسبوع؟',message:'تسجيل يدوي تقديري: الحضور بين 7:30 و9:00، والانصراف بين 3:30 و4:30. لحد اليوم فقط، حسب أيام دوام كل واحد (الجمعة لموقع التوليد بس)، بدون الإجازات والعطل، والسجلات الموجودة بتبقى زي ما هي. الكشف المعروض فقط.',confirmLabel:'تأكيد التعبئة'}))return
+    if(!await confirmFill({title:'تعبئة الفراغات في هالأسبوع؟',message:'تسجيل يدوي تقديري: الحضور بين 7:30 و9:00، والانصراف بين 3:30 و4:30. لحد اليوم فقط، حسب أيام دوام كل واحد (الجمعة للي بيداوموا فيها بس)، بدون الإجازات والعطل، والسجلات الموجودة بتبقى زي ما هي. الكشف المعروض فقط.',confirmLabel:'تأكيد التعبئة'}))return
     setFilling(true)
-    try {const n=await fillAttendanceWeek(all[0]!,rows.map(r=>r.e.id));toast(`انضاف ${n} تسجيل يدوي`)}catch{toast('تعذّرت التعبئة؛ ما غيّرنا السجلات الموجودة','danger')}finally{setFilling(false)}
+    try {const n=await fillAttendanceWeek(all[0]!,people);toast(`انضاف ${n} تسجيل يدوي`)}catch{toast('تعذّرت التعبئة؛ ما غيّرنا السجلات الموجودة','danger')}finally{setFilling(false)}
   }
 
   async function whatsapp() {
@@ -178,7 +181,7 @@ function WeekSheet({ data, onOpen }: { data: Data; onOpen(e: Employee, date: ISO
     setSharing(true)
     try {
       const title = `${sheetTitle} · ${label}`
-      const res = await sendSheetOnWhatsApp(el, `${group === 'idle' ? 'كشف البطالة' : group === 'site' ? 'كشف موقع التوليد' : 'كشف الحضور'} ${all[0]} - ${last}.pdf`, title)
+      const res = await sendSheetOnWhatsApp(el, `كشف الحضور ${all[0]} - ${last}.pdf`, title)
       if (res === 'saved') toast('نزّل ملف PDF وانفتح واتساب، أرفق الملف بالمحادثة.')
     } catch {
       toast('تعذّر تجهيز ملف PDF. حاول مرة أخرى.', 'danger')
@@ -196,13 +199,14 @@ function WeekSheet({ data, onOpen }: { data: Data; onOpen(e: Employee, date: ISO
           <span className="num">{label}</span>
         </div>
         <button type="button" className="icon-btn" aria-label="الأسبوع التالي" disabled={thisWeek} onClick={() => setAnchor(addDays(all[0]!, 7))}><ChevronLeft size={18} /></button>
-        <Segmented<SheetGroup> label="الكشف" value={group} options={groupOptions} onChange={setGroup} />
-        <Button variant="secondary" icon={<Printer size={17} />} onClick={() => window.print()} className="week-print">{group === 'idle' ? 'طباعة كشف البطالة' : group === 'site' ? 'طباعة كشف موقع التوليد' : 'طباعة كشف الموظفين'}</Button>
-        {isManagerRole(me.role) && <Button variant="primary" busy={filling} disabled={!data.ready || !rows.length} onClick={()=>void fillWeek()}>تعبئة فراغات الأسبوع</Button>}
+        <Segmented<SheetChoice> label="الكشف" value={group} options={groupOptions} onChange={setGroup} />
+        <Button variant="secondary" icon={<Printer size={17} />} onClick={() => window.print()} className="week-print">{group === 'all' ? 'طباعة كشف الكل' : 'طباعة الكشف'}</Button>
+        {isManagerRole(me.role) && <Button variant="primary" busy={filling} disabled={!data.ready || !people.length} onClick={()=>void fillWeek()}>تعبئة فراغات الأسبوع</Button>}
         <Button variant="secondary" busy={sharing} icon={<MessageCircle size={17} />} onClick={() => void whatsapp()}>إرسال واتساب (PDF)</Button>
       </div>
 
-      <div className="card week-card">
+      {tables.map(({ g, days, rows }) => (
+      <div key={g} className="card week-card">
         <div className="week-scroll">
           <table className="week">
             <thead>
@@ -234,7 +238,7 @@ function WeekSheet({ data, onOpen }: { data: Data; onOpen(e: Employee, date: ISO
                             {!d.outAt && <small className="wk-open">{d.status === 'working' ? 'في الدوام' : 'لم ينصرف'}</small>}
                           </>
                         ) : (
-                          <span className={`week-mark ${d.status}`}>{d.status === 'leave' && d.leave ? leaveLabel[d.leave.type] : statusLabel[d.status]}{d.status === 'leave' && d.leave?.notes && <small className="wk-why">{d.leave.notes}</small>}</span>
+                          <span className={`week-mark ${d.status}`}>{dayLabel(d, data.scheduleOf(e)?.workDays)}{d.status === 'leave' && d.leave?.notes && <small className="wk-why">{d.leave.notes}</small>}</span>
                         )}
                       </button>
                     </td>
@@ -247,21 +251,22 @@ function WeekSheet({ data, onOpen }: { data: Data; onOpen(e: Employee, date: ISO
           </table>
         </div>
       </div>
-      <WeekPrint days={days} rows={rows} label={label} title={sheetTitle} scheduleOf={data.scheduleOf} />
+      ))}
+      {!tables.length && <div className="empty card"><h3>ما في حدا بهالكشف</h3></div>}
+      <WeekPrint tables={tables} label={label} title={sheetTitle} scheduleOf={data.scheduleOf} />
     </>
   )
 }
 
 /** The weekly sheet on paper (landscape), shown only when printing. */
-function WeekPrint({ days, rows, label, title, scheduleOf }: {
+function WeekPrint({ tables, label, title, scheduleOf }: {
   title: string
-  days: ISODate[]
-  rows: WeekRow[]
+  tables: SheetTable[]
   label: string
   scheduleOf(e: Employee): Schedule | undefined
 }) {
   return (
-    <div className="print-sheet landscape" aria-hidden="true">
+    <div className={`print-sheet landscape${tables.length > 1 ? ' att-compact' : ''}`} aria-hidden="true">
       <header className="ps-head">
         <img src="/logo.webp" alt="" className="ps-logo" />
         <div className="ps-title">
@@ -270,9 +275,8 @@ function WeekPrint({ days, rows, label, title, scheduleOf }: {
         </div>
         <div className="ps-date">طُبع: <span className="num">{stamp(new Date().toISOString())}</span></div>
       </header>
-      <WeekTable days={days} rows={rows} scheduleOf={scheduleOf} />
+      {tables.map((t) => <WeekTable key={t.g} days={t.days} rows={t.rows} scheduleOf={scheduleOf} />)}
       <SignFooter />
     </div>
   )
 }
-

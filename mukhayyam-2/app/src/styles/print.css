@@ -46,6 +46,12 @@
 .print-sheet .ps-page + .ps-page { break-before: page; }
 .print-sheet table.att-print + table.att-print { margin-top: 8px; }
 .print-sheet table.att-print tr { break-inside: avoid; }
+/* Everyone on one paper: tighter rows so the three tables sit together. */
+.print-sheet.att-compact table.att-print { break-inside: avoid; }
+.print-sheet.att-compact table.att-print td { height: 22px; padding-block: 1px; font-size: 9pt; line-height: 1.2; }
+.print-sheet.att-compact table.att-print th { padding-block: 2px; font-size: 8.5pt; }
+.print-sheet.att-compact table.att-print .inout b { font-size: 9pt; }
+.print-sheet.att-compact table.att-print td.ap-name small { font-size: 7pt; }
 
 /* The paper form "daily electricians' tasks": the same grid, filled from the system. */
 .print-sheet .tf-meta { display: flex; justify-content: space-between; margin: 0 0 8px; font-size: 12pt; }

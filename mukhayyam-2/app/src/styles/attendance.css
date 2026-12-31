@@ -89,7 +89,7 @@ table.range { width: 100%; border-collapse: collapse; }
   .week-bar { flex-wrap: wrap; }
   .week-print { width: 100%; justify-content: center; }
   .range-quick, .range-quick > *, .range-print { width: 100%; justify-content: center; }
-  .range-bar .segmented { width: 100%; }
+  .week-bar .segmented, .range-bar .segmented { width: 100%; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); border-radius: 22px; }
 }
 
 /* ---------- Printed QR sheet (A4 portrait) ---------- */

@@ -2,7 +2,7 @@ import { describeDay, isoNoon, type ISODate } from '../../lib/dates'
 import { formatWeekday } from '../../lib/format'
 import type { Employee } from '../../types'
 import { InOut } from './InOut'
-import { leaveLabel, statusLabel, type DayResult, type Schedule, type weekTotals } from './rules'
+import { dayLabel, type DayResult, type Schedule, type SheetGroup, type weekTotals } from './rules'
 
 export interface WeekRow {
   e: Employee
@@ -10,6 +10,15 @@ export interface WeekRow {
   results: DayResult[]
   totals: ReturnType<typeof weekTotals>
 }
+
+export interface SheetTable {
+  g: SheetGroup
+  days: ISODate[]
+  rows: WeekRow[]
+}
+
+/** The name alone, or with the job title when it does not itself name a group. */
+const jobOf = (e: Employee) => (e.jobTitle && !/توليد|بطالة/.test(e.jobTitle) ? e.jobTitle : '')
 
 /** The paper attendance table: names down, days across, arrival and leaving in each box. */
 export function WeekTable({ days, rows, scheduleOf }: { days: ISODate[]; rows: WeekRow[]; scheduleOf(e: Employee): Schedule | undefined }) {
@@ -35,10 +44,10 @@ export function WeekTable({ days, rows, scheduleOf }: { days: ISODate[]; rows: W
         {rows.map(({ e, results, totals }, n) => (
           <tr key={e.id}>
             <td className="num">{n + 1}</td>
-            <td className="ap-name">{e.fullName}<br /><small>{[e.jobTitle, scheduleOf(e)?.name].filter(Boolean).join(' · ')}</small></td>
+            <td className="ap-name">{e.fullName}{jobOf(e) && <small>{jobOf(e)}</small>}</td>
             {results.map((d) => (
               <td key={d.date} className="num">
-                {d.inAt ? <InOut inAt={d.inAt} outAt={d.outAt} /> : d.status === 'future' ? '' : d.status === 'leave' && d.leave ? <>{leaveLabel[d.leave.type]}{d.leave.notes && <small className="ap-why">{d.leave.notes}</small>}</> : statusLabel[d.status]}
+                {d.inAt ? <InOut inAt={d.inAt} outAt={d.outAt} /> : <>{dayLabel(d, scheduleOf(e)?.workDays)}{d.status === 'leave' && d.leave?.notes && <small className="ap-why">{d.leave.notes}</small>}</>}
               </td>
             ))}
             <td className="num">{totals.present}</td>

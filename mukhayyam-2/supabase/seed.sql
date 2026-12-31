@@ -6,7 +6,8 @@ insert into public.work_schedules (name, start_time, end_time) values
   ('بطالة', '08:00', '14:00');
 -- The generation site works all seven days and has its own sheet.
 insert into public.work_schedules (name, start_time, end_time, work_days) values
-  ('موقع التوليد', '08:00', '17:00', '{6,0,1,2,3,4,5}');
+  ('موقع التوليد', '08:00', '17:00', '{6,0,1,2,3,4,5}'),
+  ('بطالة مع الجمعة', '08:00', '14:00', '{6,0,1,2,3,4,5}');
 
 insert into public.app_settings default values;
 
