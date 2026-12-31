@@ -1,5 +1,6 @@
 // The printed form as a PDF file, made right on the phone, and sent on WhatsApp.
 // The form is drawn exactly as it prints (same page rules), photographed, and put into a PDF page by page.
+import { todayISO } from './dates'
 import { pageSlices, type Span } from './pageSlices'
 import { saveFile } from './saveFile'
 
@@ -134,12 +135,22 @@ export async function sheetToPdf(sheet: HTMLElement): Promise<Blob> {
 }
 
 /**
+ * Sharing turns an Arabic file name into garbage on some devices, so the shared file gets a Latin one.
+ * A saved file keeps the Arabic name: downloads write it correctly.
+ */
+export function sharedName(name: string, today = todayISO()): string {
+  if (/^[\x20-\x7e]+$/.test(name)) return name
+  const dates = name.match(/\d{4}-\d{2}-\d{2}/g) ?? [today]
+  return `${name.includes('حضور') ? 'Attendance' : 'AF-Mukhayyam2'} ${dates.join(' to ')}.pdf`
+}
+
+/**
  * Makes the PDF and opens the phone's share list (WhatsApp is in it). Where a computer or the app cannot
  * share a file, the PDF is saved and WhatsApp opens so it can be attached.
  */
 export async function sendSheetOnWhatsApp(sheet: HTMLElement, fileName: string, caption: string): Promise<'shared' | 'saved' | 'cancelled'> {
   const pdf = await sheetToPdf(sheet)
-  const file = new File([pdf], fileName, { type: 'application/pdf' })
+  const file = new File([pdf], sharedName(fileName), { type: 'application/pdf' })
   const nav = navigator as Navigator & { canShare?: (d: ShareData) => boolean }
   if (nav.canShare?.({ files: [file] })) {
     try {

@@ -275,7 +275,7 @@ function WeekPrint({ tables, label, title, scheduleOf }: {
         </div>
         <div className="ps-date">طُبع: <span className="num">{stamp(new Date().toISOString())}</span></div>
       </header>
-      {tables.map((t) => <WeekTable key={t.g} days={t.days} rows={t.rows} scheduleOf={scheduleOf} />)}
+      {tables.map((t) => <WeekTable key={t.g} g={t.g} days={t.days} rows={t.rows} scheduleOf={scheduleOf} />)}
       <SignFooter />
     </div>
   )

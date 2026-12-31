@@ -13,7 +13,7 @@ import { stamp } from '../sheets/ui'
 import { sheetPeople, useAttendanceData, type OlderRows } from './attendanceData'
 import { rangeDays, weeksOf } from './range'
 import { CACHE_DAYS, fetchAttendanceRange } from './repo'
-import { dayLabel, groupOf, groupOptions, isColumn, sheetGroups, sheetName, weekTotals, type DayResult, type Schedule, type SheetChoice, type SheetGroup } from './rules'
+import { dayLabel, groupHeading, groupOf, groupOptions, isColumn, sheetGroups, sheetName, weekTotals, type DayResult, type Schedule, type SheetChoice, type SheetGroup } from './rules'
 import { WeekTable, type SheetTable, type WeekRow } from './WeekTable'
 
 const shortDate = (d: ISODate) => `${Number(d.slice(8))}/${Number(d.slice(5, 7))}`
@@ -227,7 +227,9 @@ function PeriodPrint({ groups, name, title, period, days, rows, scheduleOf }: {
     return tables.length ? [{ columns, tables }] : []
   })
   const totals = groups.filter((g) => inGroup(g).length).map((g) => (
-    <table key={g} className="att-print">
+    <Fragment key={g}>
+    {groupHeading[g] && <h2 className="att-group">{groupHeading[g]}</h2>}
+    <table className="att-print">
       <thead><tr><th>الموظف</th><th>أيام الحضور</th><th>الغياب</th><th>الإجازة</th></tr></thead>
       <tbody>
         {inGroup(g).map(({ e, totals: t }) => (
@@ -235,8 +237,9 @@ function PeriodPrint({ groups, name, title, period, days, rows, scheduleOf }: {
         ))}
       </tbody>
     </table>
+    </Fragment>
   ))
-  const sheet = (tables: SheetTable[]) => tables.map((t) => <WeekTable key={t.g} days={t.days} rows={t.rows} scheduleOf={scheduleOf} />)
+  const sheet = (tables: SheetTable[]) => tables.map((t) => <WeekTable key={t.g} g={t.g} days={t.days} rows={t.rows} scheduleOf={scheduleOf} />)
   if (name) {
     return (
       <>

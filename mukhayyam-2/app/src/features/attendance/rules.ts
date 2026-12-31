@@ -73,6 +73,9 @@ export type SheetChoice = SheetGroup | 'all'
 export const groupOf = (scheduleName = ''): SheetGroup => (scheduleName.includes('بطالة') ? 'idle' : scheduleName.includes('التوليد') ? 'site' : 'staff')
 /** Printed in this order, one table under the other. */
 export const sheetGroups = (choice: SheetChoice): SheetGroup[] => (choice === 'all' ? ['staff', 'site', 'idle'] : [choice])
+/** Written above a group's table on paper; the office staff's table has none. */
+export const groupHeading: Record<SheetGroup, string> = { staff: '', site: 'موقع التوليد', idle: 'مشروع التشغيل المؤقت' }
+
 export const groupOptions: Array<{ value: SheetChoice; label: string }> = [
   { value: 'all', label: 'الكل' },
   { value: 'staff', label: 'الموظفون' },

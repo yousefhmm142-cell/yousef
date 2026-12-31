@@ -46,6 +46,8 @@
 .print-sheet .ps-page + .ps-page { break-before: page; }
 .print-sheet table.att-print + table.att-print { margin-top: 8px; }
 .print-sheet table.att-print tr { break-inside: avoid; }
+/* The group's name sits on its table. */
+.print-sheet h2.att-group { margin: 8px 0 0; padding: 2px; font-size: 10.5pt; }
 /* Everyone on one paper: tighter rows so the three tables sit together. */
 .print-sheet.att-compact table.att-print { break-inside: avoid; }
 .print-sheet.att-compact table.att-print td { height: 22px; padding-block: 1px; font-size: 9pt; line-height: 1.2; }
