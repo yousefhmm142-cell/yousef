@@ -1,5 +1,5 @@
 import { TrendChart } from '../reports/TrendChart'
-import { useEffect, useState } from 'react'
+import { useEffect, useState, useMemo } from 'react'
 import { useLiveQuery } from 'dexie-react-hooks'
 import { useEmployee } from '../../auth/AuthProvider'
 import { db } from '../../data/db'
@@ -9,7 +9,7 @@ import { addDays, todayISO, describeDay } from '../../lib/dates'
 import { formatTime } from '../../lib/format'
 import { useDocumentTitle } from '../../lib/useDocumentTitle'
 import { punchFromRow, leaveFromRow, type PunchRow, type LeaveRow } from './remote'
-import { gazaDate } from './rules'
+import { byWorkDay } from './rules'
 import { Button } from '../../ui/primitives'
 
 export function MyAttendancePage() {
@@ -20,6 +20,8 @@ export function MyAttendancePage() {
   useDocumentTitle('حضوري')
   const punches = useLiveQuery(() => db.punches.where('employeeId').equals(me.id).toArray(), [me.id])
   const leaves = useLiveQuery(() => db.leaves.where('employeeId').equals(me.id).toArray(), [me.id])
+  // Grouped once: a night shift's departure belongs to the evening it started.
+  const byDay = useMemo(() => byWorkDay(punches ?? []), [punches])
   useEffect(() => {
     let live = true
     const load = async () => {
@@ -98,7 +100,7 @@ export function MyAttendancePage() {
           empty="ما في أيام فيها حضور وانصراف."
           points={Array.from({ length: 14 }, (_, i) => addDays(todayISO(), i - 13)).map((day) => {
             // From the first arrival to the last leaving of the day; nothing when one of them is missing.
-            const list = punches.filter((p) => gazaDate(p.at) === day)
+            const list = byDay.get(`${me.id}|${day}`) ?? []
             const first = list.filter((p) => p.kind === 'in').sort((a, b) => a.at.localeCompare(b.at))[0]
             const last = list.filter((p) => p.kind === 'out').sort((a, b) => a.at.localeCompare(b.at)).pop()
             return { date: day, value: first && last && last.at > first.at ? Math.round(((Date.parse(last.at) - Date.parse(first.at)) / 3_600_000) * 10) / 10 : null }
@@ -111,7 +113,7 @@ export function MyAttendancePage() {
           <p role="status">جاري التحميل…</p>
         ) : (
           days.map((day) => {
-            const list = punches.filter((p) => gazaDate(p.at) === day).sort((a, b) => a.at.localeCompare(b.at))
+            const list = byDay.get(`${me.id}|${day}`) ?? []
             const enter = list.find((p) => p.kind === 'in'),
               out = list.filter((p) => p.kind === 'out').pop()
             const leave = leaves.find((l) => l.from <= day && l.to >= day)

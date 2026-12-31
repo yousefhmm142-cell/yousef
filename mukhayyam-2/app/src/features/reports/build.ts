@@ -1,6 +1,6 @@
 import { isAssignedTo } from '../tasks/model'
 import { addDays, type ISODate } from '../../lib/dates'
-import { dayResult, gazaDate, weekTotals, type Leave, type Punch, type Schedule } from '../attendance/rules'
+import { byWorkDay, dayResult, gazaDate, weekTotals, type Leave, type Punch, type Schedule } from '../attendance/rules'
 import type { DistributionSheet, Zone } from '../distribution/model'
 import { hasBandReadings } from '../sheets/loads'
 import { expectedConsumption, type FuelType, type Generator, type SiteReport } from '../generation/model'
@@ -144,11 +144,7 @@ export function buildReport(a: ReportInput): Section[] {
   // ---------- Attendance ----------
   const days = daysOf(a.from, a.to)
   const trackingFrom = a.punches.reduce<ISODate>((min, p) => (gazaDate(p.at) < min ? gazaDate(p.at) : min), a.today)
-  const byDay = new Map<string, Punch[]>()
-  for (const p of a.punches) {
-    const k = `${p.employeeId}|${gazaDate(p.at)}`
-    byDay.set(k, [...(byDay.get(k) ?? []), p])
-  }
+  const byDay = byWorkDay(a.punches)
   const attRows = a.employees
     .filter((e) => e.isActive && e.tracksAttendance)
     .map((e) => {

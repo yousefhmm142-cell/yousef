@@ -102,7 +102,7 @@ export async function refreshAttendance(): Promise<void> {
 export async function fetchAttendanceRange(from: ISODate, to: ISODate) {
   const sb = online()
   const [punches, leaves, first] = await Promise.all([
-    allPages<PunchRow>((a, b) => sb.from('attendance_punches').select('id, employee_id, kind, at, method, reason, recorded_by').gte('at', gazaToIso(from, '00:00')).lt('at', gazaToIso(addDays(to, 1), '00:00')).order('at').order('id').range(a, b)),
+    allPages<PunchRow>((a, b) => sb.from('attendance_punches').select('id, employee_id, kind, at, method, reason, recorded_by').gte('at', gazaToIso(from, '00:00')).lt('at', gazaToIso(addDays(to, 2), '00:00')).order('at').order('id').range(a, b)),
     allPages<LeaveRow>((a, b) => sb.from('leaves').select('id, employee_id, from_date, to_date, type, notes').lte('from_date', to).gte('to_date', from).order('id').range(a, b)),
     sb.from('attendance_punches').select('at').order('at').limit(1),
   ])

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { dayResult, gazaToIso, weekDays, weekStart, weekTotals, type Punch, type Schedule, groupOf, isColumn, type DayResult, dayLabel } from './rules'
+import { dayResult, gazaToIso, weekDays, weekStart, weekTotals, type Punch, type Schedule, groupOf, isColumn, type DayResult, dayLabel, byWorkDay, departureDate } from './rules'
 
 const full: Schedule = { id: 1, name: 'دوام كامل', start: '08:00', end: '17:00', graceMinutes: 10, absentAfter: '10:00', overtimeMinMinutes: 15, overtimeRoundMinutes: 15, workDays: [6, 0, 1, 2, 3, 4] }
 const p = (kind: 'in' | 'out', date: string, time: string): Punch => ({ id: `${kind}${time}`, employeeId: 'e', kind, at: gazaToIso(date, time), method: 'qr', reason: null, recordedBy: null })
@@ -67,5 +67,31 @@ describe('the printed sheets', () => {
   it('writes «إجازة» on a Friday the person does not work', () => {
     const friday = { date: '2027-01-01', status: 'off' } as DayResult
     expect([dayLabel(friday, [6, 0, 1, 2, 3, 4]), dayLabel({ ...friday, status: 'absent' }, [5]), dayLabel({ ...friday, date: '2027-01-02' }, [6])]).toEqual(['إجازة', 'غائب', 'لا دوام'])
+  })
+})
+
+describe('night shifts', () => {
+  const night: Schedule = { ...full, workDays: [6, 0, 1, 2, 3, 4, 5] }
+  const at = (kind: 'in' | 'out', date: string, time: string) => ({ ...p(kind, date, time), id: `${kind}${date}${time}` })
+
+  it('keeps a departure after midnight with the evening it started', () => {
+    const days = byWorkDay([at('out', '2026-12-20', '07:00'), at('in', '2026-12-19', '22:00'), at('in', '2026-12-20', '22:00'), at('out', '2026-12-21', '07:00')])
+    expect([...days.keys()]).toEqual(['e|2026-12-19', 'e|2026-12-20'])
+    const d = dayResult({ date: '2026-12-19', today: '2026-12-31', nowMin: 600, punches: days.get('e|2026-12-19')!, schedule: night })
+    expect([d.status, d.inAt, d.outAt, d.workedMin, d.lateMin, d.overtimeMin, d.earlyMin]).toEqual(['present', '22:00', '07:00', 540, 0, 0, 0])
+  })
+  it('counts an evening shift that ends at midnight', () => {
+    const days = byWorkDay([at('in', '2026-12-19', '15:00'), at('out', '2026-12-20', '00:00')])
+    expect(days.get('e|2026-12-19')).toHaveLength(2)
+  })
+  it('never joins a forgotten morning arrival to the next day', () => {
+    expect([...byWorkDay([at('in', '2026-12-19', '08:00'), at('out', '2026-12-20', '07:00')]).keys()]).toEqual(['e|2026-12-19', 'e|2026-12-20'])
+  })
+  it('shows last night’s open shift as still going', () => {
+    const d = dayResult({ date: '2026-12-19', today: '2026-12-20', nowMin: 3 * 60, punches: [at('in', '2026-12-19', '22:00')], schedule: night })
+    expect(d.status).toBe('working')
+  })
+  it('puts a typed departure on the next morning', () => {
+    expect([departureDate('2026-12-19', '07:00', '22:00'), departureDate('2026-12-19', '23:30', '22:00'), departureDate('2026-12-19', '17:00', '08:00')]).toEqual(['2026-12-20', '2026-12-19', '2026-12-19'])
   })
 })

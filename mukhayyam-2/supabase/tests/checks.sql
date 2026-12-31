@@ -1372,4 +1372,13 @@ select test.ok(public.attendance_fill_week((select first from test.flex_week),ar
 select test.ok((select count(*)=2 from attendance_punches where employee_id=(select id from test.site) and extract(dow from at at time zone 'Asia/Gaza')=5), 'the site Friday is filled');
 reset role;
 select test.ok((select cardinality(work_days)=7 and name like '%بطالة%' from work_schedules where name='بطالة مع الجمعة'), 'some of the idle group work Fridays');
+-- Night shifts (update 75): the morning scan closes last evening's shift.
+create table test.night as select gen_random_uuid() id;
+insert into employees(id,full_name,role,tracks_attendance,is_active) select id,'وردية ليل تجريبية','staff',true,true from test.night;
+insert into attendance_punches(employee_id,kind,at,method,recorded_by,reason)
+ select id,'in',timestamp '2027-01-04 22:00' at time zone 'Asia/Gaza','manual',(select id from employees where role='admin' limit 1),'فحص' from test.night;
+select test.ok((select public.shift_day_start(id,timestamp '2027-01-05 07:00' at time zone 'Asia/Gaza')=timestamp '2027-01-04 22:00' at time zone 'Asia/Gaza' from test.night),'a morning scan belongs to the night shift still open');
+select test.ok((select public.shift_day_start(id,timestamp '2027-01-05 13:00' at time zone 'Asia/Gaza')=timestamp '2027-01-05 00:00' at time zone 'Asia/Gaza' from test.night),'after 14 hours it is a new day');
+update attendance_punches set at=timestamp '2027-01-04 08:00' at time zone 'Asia/Gaza' where employee_id=(select id from test.night);
+select test.ok((select public.shift_day_start(id,timestamp '2027-01-05 07:00' at time zone 'Asia/Gaza')=timestamp '2027-01-05 00:00' at time zone 'Asia/Gaza' from test.night),'a forgotten morning arrival never becomes a night shift');
 \echo 'ALL CHECKS PASSED'

@@ -18,7 +18,7 @@ deletePunch,
 updatePunchTime
 } from './repo'
 import {
-gazaTime,
+departureDate,gazaTime,
 leaveLabel,statusLabel,type LeaveType,
 type PunchKind
 } from './rules'
@@ -73,7 +73,7 @@ export function DayDialog({ employee, date, data, onClose }: { employee: Employe
                     <TimeField
                       label={`تعديل وقت ${p.kind === 'in' ? 'الحضور' : 'الانصراف'}`}
                       value={gazaTime(p.at)}
-                      onChange={(v) => v && void run('edit', () => updatePunchTime(p, date, v, me.id), 'عُدّل الوقت')}
+                      onChange={(v) => v && void run('edit', () => updatePunchTime(p, p.kind === 'out' ? departureDate(date, v, d.inAt) : date, v, me.id), 'عُدّل الوقت')}
                     />
                   </span>
                   <button type="button" className="icon-btn sm" aria-label="حذف هذا التسجيل" disabled={!!busy}
@@ -105,7 +105,7 @@ export function DayDialog({ employee, date, data, onClose }: { employee: Employe
           </div>
           <input className="input" placeholder="السبب (اختياري)، مثلاً: الجوال كان طافي" aria-label="السبب" value={reason} onChange={(e) => setReason(e.target.value)} />
           <Button variant="secondary" busy={busy === 'manual'} disabled={!time}
-            onClick={() => void run('manual', () => addManualPunch(employee.id, date, time, kind, reason, me.id), 'سُجّل يدوياً')}>
+            onClick={() => void run('manual', () => addManualPunch(employee.id, kind === 'out' ? departureDate(date, time, d.inAt) : date, time, kind, reason, me.id), 'سُجّل يدوياً')}>
             تسجيل {kind === 'in' ? 'الحضور' : 'الانصراف'}
           </Button>
         </div>

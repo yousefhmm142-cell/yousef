@@ -11,7 +11,7 @@ useLeaves,usePunches,
 useSchedules
 } from './repo'
 import {
-dayResult,
+byWorkDay,dayResult,
 gazaDate,
 gazaTime,groupOf,toMinutes,type DayResult,type SheetGroup,
 type DayStatus,type Leave,type Punch,type Schedule
@@ -65,14 +65,7 @@ export function useAttendanceData(older?: OlderRows | null) {
     const list = (team ?? []).filter((e) => e.tracksAttendance)
     return [...list.filter((e) => !idle(e)), ...list.filter(idle)]
   }, [team, schedules])
-  const byDay = useMemo(() => {
-    const m = new Map<string, typeof punches>()
-    for (const p of punches ?? []) {
-      const k = `${p.employeeId}|${gazaDate(p.at)}`
-      m.set(k, [...(m.get(k) ?? []), p])
-    }
-    return m
-  }, [punches])
+  const byDay = useMemo(() => byWorkDay(punches ?? []), [punches])
   const ready = !!team && !!schedules && !!punches && !!leaves && !!holidays
   // Absences count from the first scan the system ever saw, not from before it was in use.
   const trackingFrom = useMemo(() => {

@@ -91,6 +91,40 @@ export const weekDays = (date: ISODate): ISODate[] => Array.from({ length: 7 }, 
 /** Friday is a column for the generation site and «بطالة», not for the office staff. */
 export const isColumn = (date: ISODate, group: SheetGroup) => group !== 'staff' || weekdayOf(date) !== 5
 
+/** An arrival from 13:00 on may be a shift that ends after midnight. */
+export const SHIFT_FROM_MIN = 13 * 60
+const SHIFT_MAX_MS = 14 * 3_600_000
+
+/**
+ * Scans by person and work day ("employeeId|date"). A departure after midnight stays with the evening
+ * its shift started, so a night shift is one line on the sheet, as on paper.
+ */
+export function byWorkDay(punches: Punch[]): Map<string, Punch[]> {
+  const days = new Map<string, Punch[]>()
+  const open = new Map<string, { date: ISODate; at: number }>()
+  const timed = punches.map((p) => ({ p, at: Date.parse(p.at) })).sort((x, y) => x.at - y.at)
+  for (const { p, at } of timed) {
+    let date = gazaDate(p.at)
+    if (p.kind === 'in') {
+      if (toMinutes(gazaTime(p.at)) >= SHIFT_FROM_MIN) open.set(p.employeeId, { date, at })
+      else open.delete(p.employeeId)
+    } else {
+      const shift = open.get(p.employeeId)
+      if (shift && date === addDays(shift.date, 1) && at - shift.at < SHIFT_MAX_MS) date = shift.date
+      open.delete(p.employeeId)
+    }
+    const key = `${p.employeeId}|${date}`
+    const list = days.get(key)
+    if (list) list.push(p)
+    else days.set(key, [p])
+  }
+  return days
+}
+
+/** The calendar day a departure typed for a work day falls on: the next one when it reads earlier than an evening arrival. */
+export const departureDate = (date: ISODate, time: string, arrived: string | null): ISODate =>
+  arrived && toMinutes(arrived) >= SHIFT_FROM_MIN && toMinutes(time) < toMinutes(arrived) ? addDays(date, 1) : date
+
 export function dayResult(a: {
   date: ISODate
   today: ISODate
@@ -122,19 +156,23 @@ export function dayResult(a: {
   const inMin = toMinutes(inAt)
   const lastOut = [...punches].reverse().find((p) => p.kind === 'out' && p.at > firstIn.at)
   const stillIn = punches[punches.length - 1]!.kind === 'in'
-  const lateMin = workday && inMin > toMinutes(s.start) + s.graceMinutes ? inMin - toMinutes(s.start) : 0
+  // Evening and night shifts are not measured against the office's morning hours.
+  const shift = inMin >= SHIFT_FROM_MIN
+  const lateMin = !shift && workday && inMin > toMinutes(s.start) + s.graceMinutes ? inMin - toMinutes(s.start) : 0
   const result: DayResult = { ...base, inAt, lateMin, status: lateMin ? 'late' : 'present' }
 
+  // Last night's shift with no departure yet is still going on this morning.
+  const overnightNow = shift && a.date === addDays(a.today, -1) && a.nowMin + 1440 - inMin < SHIFT_MAX_MS / 60_000
   if (!lastOut || (stillIn && a.date === a.today)) {
-    return { ...result, outAt: lastOut ? gazaTime(lastOut.at) : null, status: a.date === a.today ? 'working' : 'no_out' }
+    return { ...result, outAt: lastOut ? gazaTime(lastOut.at) : null, status: a.date === a.today || overnightNow ? 'working' : 'no_out' }
   }
   const outAt = gazaTime(lastOut.at)
-  const outMin = toMinutes(outAt)
+  const outMin = toMinutes(outAt) + (gazaDate(lastOut.at) > a.date ? 1440 : 0)
   const workedMin = Math.max(0, outMin - inMin)
   const endMin = toMinutes(s.end)
   const round = (m: number) => Math.floor(m / s.overtimeRoundMinutes) * s.overtimeRoundMinutes
-  const overtimeMin = workday ? (outMin - endMin >= s.overtimeMinMinutes ? round(outMin - endMin) : 0) : round(workedMin)
-  const earlyMin = workday && outMin < endMin ? endMin - outMin : 0
+  const overtimeMin = shift ? 0 : workday ? (outMin - endMin >= s.overtimeMinMinutes ? round(outMin - endMin) : 0) : round(workedMin)
+  const earlyMin = !shift && workday && outMin < endMin ? endMin - outMin : 0
   return { ...result, outAt, workedMin, overtimeMin, earlyMin }
 }
 
