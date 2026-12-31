@@ -8,10 +8,10 @@ import { Segmented } from '../../ui/form'
 import { Button } from '../../ui/primitives'
 import { SignFooter } from '../sheets/signers'
 import { stamp } from '../sheets/ui'
-import { useAttendanceData, type OlderRows } from './attendanceData'
+import { sheetPeople, useAttendanceData, type OlderRows } from './attendanceData'
 import { rangeDays, weeksOf } from './range'
 import { CACHE_DAYS, fetchAttendanceRange } from './repo'
-import { leaveLabel, statusLabel, weekdayOf, weekTotals, type DayResult, type Schedule } from './rules'
+import { groupOptions, groupTitle, isColumn, leaveLabel, statusLabel, weekTotals, type DayResult, type Schedule, type SheetGroup } from './rules'
 import { WeekTable, type WeekRow } from './WeekTable'
 
 const statusText = (d: DayResult) => (d.status === 'leave' && d.leave ? leaveLabel[d.leave.type] : statusLabel[d.status])
@@ -22,7 +22,7 @@ export function RangeSheet({ onOpen }: { onOpen(e: Employee, date: ISODate): voi
   const today = todayISO()
   const [from, setFrom] = useState<ISODate>(() => `${today.slice(0, 8)}01`)
   const [to, setTo] = useState<ISODate>(today)
-  const [group, setGroup] = useState<'staff' | 'idle'>('staff')
+  const [group, setGroup] = useState<SheetGroup>('staff')
   const [who, setWho] = useState('')
   const days = rangeDays(from, to)
   const start = days[0]
@@ -51,8 +51,7 @@ export function RangeSheet({ onOpen }: { onOpen(e: Employee, date: ISODate): voi
   const data = useAttendanceData(loaded?.rows)
   const missing = !!key && !loaded?.rows
 
-  const isIdle = (e: Employee) => (data.scheduleOf(e)?.name ?? '').includes('بطالة')
-  const inGroup = data.people.filter((e) => (group === 'idle') === isIdle(e))
+  const inGroup = sheetPeople(data, group)
   const one = inGroup.find((e) => e.id === who)
   const rows: WeekRow[] = missing
     ? []
@@ -60,10 +59,10 @@ export function RangeSheet({ onOpen }: { onOpen(e: Employee, date: ISODate): voi
         const results = days.map((d) => data.day(e, d)).filter((x): x is DayResult => !!x)
         return { e, results, totals: weekTotals(results) }
       })
-  // Friday shows for one person only when they actually came.
-  const list = one ? (rows[0]?.results ?? []).filter((d) => d.status !== 'future' && (weekdayOf(d.date) !== 5 || d.inAt)) : []
+  // Off the site, Friday shows for one person only when they actually came.
+  const list = one ? (rows[0]?.results ?? []).filter((d) => d.status !== 'future' && (isColumn(d.date, group) || d.inAt)) : []
   const period = start && end ? fromTo(start, end) : ''
-  const title = `${group === 'idle' ? 'كشف حضور وانصراف البطالة' : 'كشف الحضور والانصراف للموظفين'} · مخيم (2)`
+  const title = `${groupTitle[group]} · مخيم (2)`
 
   function month(back: 0 | 1) {
     const first = `${today.slice(0, 8)}01`
@@ -89,7 +88,7 @@ export function RangeSheet({ onOpen }: { onOpen(e: Employee, date: ISODate): voi
             {inGroup.map((e) => <option key={e.id} value={e.id}>{e.fullName}</option>)}
           </select>
         </label>
-        <Segmented<'staff' | 'idle'> label="الكشف" value={group} options={[{ value: 'staff', label: 'الموظفون' }, { value: 'idle', label: 'البطالة' }]} onChange={(g) => { setGroup(g); setWho('') }} />
+        <Segmented<SheetGroup> label="الكشف" value={group} options={groupOptions} onChange={(g) => { setGroup(g); setWho('') }} />
         <div className="range-quick">
           <Button variant="secondary" onClick={() => month(0)}>هذا الشهر</Button>
           <Button variant="secondary" onClick={() => month(1)}>الشهر الماضي</Button>
@@ -158,7 +157,7 @@ export function RangeSheet({ onOpen }: { onOpen(e: Employee, date: ISODate): voi
 
       {rows.length > 0 && (
         <div className="print-sheet landscape" aria-hidden="true">
-          <PeriodPrint name={one?.fullName} title={title} period={period} days={days} rows={rows} scheduleOf={data.scheduleOf} />
+          <PeriodPrint group={group} name={one?.fullName} title={title} period={period} days={days} rows={rows} scheduleOf={data.scheduleOf} />
         </div>
       )}
     </>
@@ -184,7 +183,8 @@ const fromTo = (a: ISODate, b: ISODate) => `من ${describeDay(a).date} إلى $
  * On paper the period is the weekly sheet, week after week: the same head, table and signatures.
  * Everyone: a page per week. One person: their weeks under each other. The period's totals close it.
  */
-function PeriodPrint({ name, title, period, days, rows, scheduleOf }: {
+function PeriodPrint({ group, name, title, period, days, rows, scheduleOf }: {
+  group: SheetGroup
   name?: string
   title: string
   period: string
@@ -196,9 +196,9 @@ function PeriodPrint({ name, title, period, days, rows, scheduleOf }: {
     const inWeek = new Set(week)
     const cut = rows.map(({ e, results }) => {
       const own = results.filter((r) => inWeek.has(r.date))
-      return { e, results: own.filter((r) => weekdayOf(r.date) !== 5), totals: weekTotals(own) }
+      return { e, results: own.filter((r) => isColumn(r.date, group)), totals: weekTotals(own) }
     })
-    const columns = week.filter((d) => weekdayOf(d) !== 5)
+    const columns = week.filter((d) => isColumn(d, group))
     // A week nobody has anything in (before the system was used) is not worth paper.
     const empty = cut.every((r) => r.results.every((d) => d.status === 'future'))
     return columns.length && !empty ? [{ columns, cut }] : []

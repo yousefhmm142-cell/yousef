@@ -13,7 +13,7 @@ useSchedules
 import {
 dayResult,
 gazaDate,
-gazaTime,toMinutes,type DayResult,
+gazaTime,groupOf,toMinutes,type DayResult,type SheetGroup,
 type DayStatus,type Leave,type Punch,type Schedule
 } from './rules'
 
@@ -98,3 +98,10 @@ export function useAttendanceData(older?: OlderRows | null) {
 }
 
 export type Data = ReturnType<typeof useAttendanceData>
+
+/** Who is on one of the three sheets; the site's manager heads theirs. */
+export function sheetPeople(data: Data, group: SheetGroup): Employee[] {
+  const list = data.people.filter((e) => groupOf(data.scheduleOf(e)?.name) === group)
+  const boss = (e: Employee) => !!e.jobTitle?.includes('مدير')
+  return group === 'site' ? [...list.filter(boss), ...list.filter((e) => !boss(e))] : list
+}

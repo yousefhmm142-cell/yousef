@@ -67,12 +67,28 @@ export const toMinutes = (t: string) => {
   const [h, m] = t.split(':').map(Number)
   return h! * 60 + m!
 }
+/** The three printed sheets, told apart by the name of the person's hours. */
+export type SheetGroup = 'staff' | 'idle' | 'site'
+export const groupOf = (scheduleName = ''): SheetGroup => (scheduleName.includes('بطالة') ? 'idle' : scheduleName.includes('التوليد') ? 'site' : 'staff')
+export const groupOptions: Array<{ value: SheetGroup; label: string }> = [
+  { value: 'staff', label: 'الموظفون' },
+  { value: 'idle', label: 'البطالة' },
+  { value: 'site', label: 'موقع التوليد' },
+]
+export const groupTitle: Record<SheetGroup, string> = {
+  staff: 'كشف الحضور والانصراف للموظفين',
+  idle: 'كشف حضور وانصراف البطالة',
+  site: 'كشف حضور وانصراف موظفي موقع التوليد',
+}
+
 /** 0 = Sunday ... 6 = Saturday */
 export const weekdayOf = (date: ISODate) => isoNoon(date).getUTCDay()
 
 /** The Saturday that starts the work week of a day. */
 export const weekStart = (date: ISODate): ISODate => addDays(date, -((weekdayOf(date) + 1) % 7))
 export const weekDays = (date: ISODate): ISODate[] => Array.from({ length: 7 }, (_, i) => addDays(weekStart(date), i))
+/** Friday is not a column, except on the generation site's sheet. */
+export const isColumn = (date: ISODate, group: SheetGroup) => group === 'site' || weekdayOf(date) !== 5
 
 export function dayResult(a: {
   date: ISODate

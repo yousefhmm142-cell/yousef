@@ -1359,4 +1359,16 @@ select test.ok(public.activity_label('tasks','update','{"status":"new","details"
 -- Reading seals checks the permission once per request, not once per seal (update 72).
 reset role;
 select test.ok((select count(*)=3 and bool_and(qual ilike '%select has_seals()%') from pg_policies where schemaname='public' and policyname in ('seals_read','seal_batches_read','seal_rolls_read')), 'the seal read rules check the permission once per request');
+-- The generation site works Fridays: the weekly fill includes it for them only (update 73).
+reset role;
+select test.ok((select cardinality(work_days)=7 from work_schedules where name='موقع التوليد'), 'the generation site works seven days');
+create table test.site as select id from employees where full_name='موظف إداري';
+grant select on test.site to authenticated;
+update employees set schedule_id=(select id from work_schedules where name='موقع التوليد'), tracks_attendance=true where id=(select id from test.site);
+delete from leaves where employee_id=(select id from test.site);
+delete from attendance_punches where employee_id=(select id from test.site);
+select test.login('رامي أبو عجوة');set role authenticated;
+select test.ok(public.attendance_fill_week((select first from test.flex_week),array[(select id from test.site)])=14, 'a site week is filled on all seven days');
+select test.ok((select count(*)=2 from attendance_punches where employee_id=(select id from test.site) and extract(dow from at at time zone 'Asia/Gaza')=5), 'the site Friday is filled');
+reset role;
 \echo 'ALL CHECKS PASSED'
