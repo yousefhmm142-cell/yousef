@@ -54,10 +54,10 @@ form div{display:flex;gap:8px;flex-wrap:wrap}form label{display:flex;gap:6px;ali
 <body>
 <main>
 <header><h1>خريطة مخيم 2 – النصيرات</h1>
-<div class="seg" id="seg"><button data-l="new" aria-pressed="true">قمر 2025</button><button data-l="old" aria-pressed="false">قمر 2022</button><button data-l="draw" aria-pressed="false">مرسومة</button></div></header>
+<div class="seg" id="seg"><button data-l="new" aria-pressed="true">4K 2025</button><button data-l="old" aria-pressed="false">4K 2022</button><button data-l="draw" aria-pressed="false">مرسومة</button></div></header>
 <div class="box">
 <div id="map"></div>
-<div class="tools"><button id="list">الأماكن</button><button id="add" aria-pressed="false">أضف اسم</button><button id="names" aria-pressed="false">إخفاء الأسماء</button><button id="home">كل المخيم</button></div>
+<div class="tools"><button id="list">الأماكن</button><button id="add" aria-pressed="false">أضف اسم</button><button id="names" aria-pressed="false">إخفاء الأسماء</button><button id="lines" aria-pressed="false">إخفاء خط الشوارع</button><button id="home">كل المخيم</button></div>
 <div class="msg" id="msg" role="status" hidden></div>
 <aside class="sheet" id="sheet" hidden><div class="top"><h2>الأماكن المعروفة</h2><button id="close" aria-label="إغلاق">إغلاق</button></div>
 <input id="q" type="search" placeholder="ابحث عن مكان" aria-label="ابحث عن مكان"><div id="rows"></div>
@@ -92,8 +92,9 @@ const lay={draw:L.layerGroup(),new:sat('new',19),old:sat('old',18)};
 const cv=L.canvas({padding:.3}), roads=[], lab=L.layerGroup().addTo(map);
 let cur='new',mine=[],pick=null,adding=false,show=true;
 try{mine=JSON.parse(localStorage.getItem('camp2-names')||'[]')}catch{}
+const glow=L.layerGroup();let lines=true;const glowOn=()=>{lines&&cur!=='draw'?glow.addTo(map):glow.remove()};
 const wide={tertiary:11,secondary:14,residential:6,unclassified:6,service:4,pedestrian:3.5,track:3.5,footway:2.5,path:2.5};
-const size=()=>{const m=156543.034*Math.cos(31.4415*Math.PI/180)/2**map.getZoom();for(const r of roads){const w=Math.max(r.m/m,r.m>9?3.5:1);r.a.setStyle({weight:w+2});r.b.setStyle({weight:w})}};
+const size=()=>{const m=156543.034*Math.cos(31.4415*Math.PI/180)/2**map.getZoom();for(const r of roads){const w=Math.max(r.m/m,r.m>9?3.5:1);r.a.setStyle({weight:w+2});r.b.setStyle({weight:w});r.c.setStyle({weight:Math.max(w*.55,r.m>9?3:1.6)})}};
 let streets=[];
 const icon=h=>L.divIcon({className:'',iconSize:[0,0],html:h});
 const tidy=()=>{const used=[];for(const e of document.querySelectorAll('.pl b,.st')){const p=e.closest('.pl');if(p)p.classList.remove('off');else e.hidden=false}
@@ -112,9 +113,10 @@ const flash=t=>{say(t);setTimeout(()=>{if($('msg').textContent===t)say('')},2600
 const mode=on=>{adding=on;$('add').setAttribute('aria-pressed',on);$('form').hidden=true;pick=null;say(on?'اضغط على الشارع أو المكان اللي بدك تسمّيه':'')};
 const save=()=>{try{localStorage.setItem('camp2-names',JSON.stringify(mine));return true}catch{return false}};
 const list=()=>{const q=$('q').value.trim();$('rows').innerHTML=[...P.map((p,i)=>[p[0],C[p[3]],'p'+i]),...mine.map((m,i)=>[m.n,C.محل,'m'+i])].filter(r=>r[0].includes(q)).map(([n,c,i])=>`<div class="row"><button class="go" data-i="${i}"><i style="background:${c}"></i>${esc(n)}</button>${i[0]==='m'?`<button data-x="${i.slice(1)}">حذف</button>`:''}</div>`).join('')||'<p>ما في مكان بهالاسم. جرّب كلمة ثانية، أو ضيفه من زر «أضف اسم».</p>'};
-$('seg').onclick=e=>{const l=e.target.dataset.l;if(!l)return;map.removeLayer(lay[cur]);cur=l;lay[l].addTo(map);$('map').classList.toggle('sat',l!=='draw');for(const b of $('seg').children)b.setAttribute('aria-pressed',b.dataset.l===l);labels()};
+$('seg').onclick=e=>{const l=e.target.dataset.l;if(!l)return;map.removeLayer(lay[cur]);cur=l;lay[l].addTo(map);$('map').classList.toggle('sat',l!=='draw');glowOn();for(const b of $('seg').children)b.setAttribute('aria-pressed',b.dataset.l===l);labels()};
 $('list').onclick=()=>{list();$('sheet').hidden=false};$('close').onclick=()=>$('sheet').hidden=true;$('q').oninput=list;
 $('rows').onclick=e=>{const b=e.target.closest('button');if(!b)return;if(b.dataset.x){mine.splice(b.dataset.x,1);save();labels();list();return}const i=b.dataset.i,at=i[0]==='p'?P[i.slice(1)].slice(1,3):mine[i.slice(1)].at;$('sheet').hidden=true;map.setView(at,19)};
+$('lines').onclick=()=>{lines=!lines;$('lines').textContent=lines?'إخفاء خط الشوارع':'إظهار خط الشوارع';glowOn()};
 $('home').onclick=()=>map.fitBounds(B);
 $('names').onclick=()=>{show=!show;$('names').textContent=show?'إخفاء الأسماء':'إظهار الأسماء';labels()};
 $('add').onclick=()=>mode(!adding);$('cancel').onclick=()=>mode(false);
@@ -130,9 +132,10 @@ fetch('data.json').then(r=>{if(!r.ok)throw 0;return r.json()}).then(F=>{
  roads.sort((a,b)=>a.m-b.m);
  for(const r of roads)r.a=add(L.polyline(r.g,{renderer:cv,interactive:false,color:'#bdb6a4',lineCap:'round',lineJoin:'round'}));
  for(const r of roads)r.b=add(L.polyline(r.g,{renderer:cv,interactive:false,color:r.m>9?'#ffd45e':'#ffffff',lineCap:'round',lineJoin:'round'}));
+ for(const r of roads)r.c=L.polyline(r.g,{renderer:cv,interactive:false,color:r.m>9?'#ffe08a':'#fff8e0',opacity:r.m>9?.5:.42,lineCap:'round',lineJoin:'round'}).addTo(glow);
  for(const [t,,,g] of F)if(t==='b')add(L.polygon(g,{renderer:cv,interactive:false,color:'#a2937a',weight:1,fillColor:'#dccfb8',fillOpacity:1}));
  for(const [t,,n,g] of F)if(t==='r'&&n)for(let i=1;i<g.length;i++){const p=g[i-1],q=g[i],at=[(p[0]+q[0])/2,(p[1]+q[1])/2];if(map.distance(p,q)>25&&B.contains(at)&&!streets.some(s=>s.n===n&&map.distance(s.at,at)<170))streets.push({n,at,deg:angle(p,q)})}
- size();labels();say('')}).catch(()=>{labels();say('ما تحمّلت الخريطة المرسومة. جرّب قمر 2025 أو حدّث الصفحة.')});
+ size();glowOn();labels();say('')}).catch(()=>{labels();say('ما تحمّلت الخريطة المرسومة. جرّب 4K 2025 أو حدّث الصفحة.')});
 document.fonts?.ready.then(tidy);
 }
 </script>
