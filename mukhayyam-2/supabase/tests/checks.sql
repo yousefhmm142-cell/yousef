@@ -247,13 +247,19 @@ reset role;
 update public.attendance_punches set at = at - interval '3 hours';
 select set_config('request.jwt.claims', '', false); set role anon;
 select test.ok(jsonb_array_length(public.attendance_punch((select code from test.point), (select token from test.dev)) -> 'punches') = 2, 'the next scan is "out"');
-select test.ok((public.attendance_punch((select code from test.point), (select token from test.dev)) ->> 'status') = 'full', 'a third scan the same day records nothing: two a day');
+-- Run just after midnight, the moved arrival is yesterday's: the departure closed that shift, so the
+-- immediate third scan is a «repeat» instead of «full». Either way nothing is recorded.
+reset role;
+create table test.third_scan as select case when (min(at) at time zone 'Asia/Gaza')::date = (now() at time zone 'Asia/Gaza')::date then 'full' else 'repeat' end as expected from public.attendance_punches;
+grant select on test.third_scan to anon;
+select set_config('request.jwt.claims', '', false); set role anon;
+select test.ok((public.attendance_punch((select code from test.point), (select token from test.dev)) ->> 'status') = (select expected from test.third_scan), 'a third scan the same day records nothing: two a day');
 reset role;
 update public.attendance_points set lat = 31.5, lng = 34.45, radius_m = 100;
 select set_config('request.jwt.claims', '', false); set role anon;
 select test.fails($$select public.attendance_punch((select code from test.point), (select token from test.dev))$$, 'need_location', 'with the office place set, a scan must bring the phone place');
 select test.fails($$select public.attendance_punch((select code from test.point), (select token from test.dev), 31.51, 34.45, 10)$$, 'too_far:%', 'a scan from 1 km away is refused');
-select test.ok((public.attendance_punch((select code from test.point), (select token from test.dev), 31.5003, 34.4503, 10) ->> 'status') = 'full', 'a scan from inside the office is accepted');
+select test.ok((public.attendance_punch((select code from test.point), (select token from test.dev), 31.5003, 34.4503, 10) ->> 'status') = (select expected from test.third_scan), 'a scan from inside the office is accepted');
 reset role;
 update public.attendance_points set lat = null, lng = null;
 select set_config('request.jwt.claims', '', false); set role anon;
@@ -1425,4 +1431,19 @@ select test.ok(public.attendance_fill_week((select first from test.shift_fill),a
 reset role;
 select test.ok((select bool_and(case when a.kind='in' then (a.at at time zone 'Asia/Gaza')::time between '11:45' and '12:15' else (a.at at time zone 'Asia/Gaza')::time between '20:00' and '20:15' end)
    from attendance_punches a, test.own o where a.employee_id=o.id), 'the times fall inside the person''s ranges');
+-- The fill (update 80): one afternoon scan must not leave an office person's week empty.
+create table test.late_once as select gen_random_uuid() id;
+grant select on test.late_once to authenticated;
+insert into employees(id,full_name,role,tracks_attendance,is_active,schedule_id)
+ select id,'بصمة وحدة بعد الظهر','staff'::user_role,true,true,(select id from work_schedules where name='دوام كامل') from test.late_once;
+insert into attendance_punches(employee_id,kind,at,method,recorded_by,reason)
+ select id,'in',((select first from test.shift_fill) - 3 + time '14:10') at time zone 'Asia/Gaza','manual',(select id from employees where role='admin' limit 1),'فحص' from test.late_once;
+select test.login('رامي أبو عجوة');set role authenticated;
+select test.ok(public.attendance_fill_week((select first from test.shift_fill),array[(select id from test.late_once)])=12, 'one afternoon scan does not skip the office fill');
+reset role;
+delete from attendance_punches where employee_id=(select id from test.late_once);
+insert into attendance_punches(employee_id,kind,at,method,recorded_by,reason)
+ select id,'in',((select first from test.shift_fill) - d + time '14:10') at time zone 'Asia/Gaza','manual',(select id from employees where role='admin' limit 1),'فحص' from test.late_once, generate_series(2,4) d;
+select test.login('رامي أبو عجوة');set role authenticated;
+select test.ok(public.attendance_fill_week((select first from test.shift_fill),array[(select id from test.late_once)])=0, 'an evening worker with no settled departure is still left alone');
 \echo 'ALL CHECKS PASSED'

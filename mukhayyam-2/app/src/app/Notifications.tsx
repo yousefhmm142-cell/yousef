@@ -95,7 +95,7 @@ export function ActivityButton() {
     <TopPanel
       label="آخر الحركات"
       button={(open, toggle) => (
-        <button type="button" className="top-pill" aria-expanded={open} onClick={toggle}>
+        <button type="button" className="top-pill" aria-label="آخر الحركات" aria-expanded={open} onClick={toggle}>
           <Radio size={17} aria-hidden="true" />
           <span>آخر الحركات</span>
           <i className="top-live" data-live={connected || undefined} aria-hidden="true" />

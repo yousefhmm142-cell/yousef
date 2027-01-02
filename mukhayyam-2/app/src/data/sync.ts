@@ -243,8 +243,12 @@ async function pushSheet(spec: KindSpec, doc: SheetDoc, me: Employee): Promise<v
     if (!remoteStatus) {
       await run(sb.from(spec.header).insert({ ...header, status: 'draft' }))
     }
-    // The lines of different tables do not depend on each other: sent together, not one after the other.
-    await Promise.all(children.map((child) => pushChildren(sb, current.id, child)))
+    // Tables that hang on the sheet itself go together. Lines that hang on those lines (a run on its
+    // zone or generator) go after them: sent together, a run could arrive first, be refused, and leave
+    // the whole sheet unsent until a later try.
+    for (const wave of [children.filter((c) => !c.parentIds), children.filter((c) => c.parentIds)]) {
+      await Promise.all(wave.map((child) => pushChildren(sb, current.id, child)))
+    }
     // One write for the figures and (when it is being sent) the status. It also moves updated_at on, so other devices notice.
     if (current.status === 'submitted' && !managerEdit) {
       const late = current.submittedAt ? Date.now() - Date.parse(current.submittedAt) > LATE_SEND_MS : false
