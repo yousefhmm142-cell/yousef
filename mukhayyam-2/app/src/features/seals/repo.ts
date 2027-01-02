@@ -66,6 +66,15 @@ const CURSOR_SEEN = 'pull:seals2:at'
 // for a while after anything changed.
 const LOOK_BACK_MS = 60_000
 const LOOK_BACK_FOR_MS = 120_000
+// The few-seconds timer only glances: the rolls and batches (thousands of rows, most of what a look
+// used to download) are read again when their number or latest change moved, and once a minute in any
+// case, as a write can be saved after a newer one was already seen.
+const LISTS_EVERY_MS = 60_000
+let listsReadAt = 0
+const LISTS_SEEN = 'seals:lists-seen'
+/** Number of rows and the latest change, from rows read or from the server. */
+const markOf = (count: number, latest: string) => `${count}:${latest}`
+const markOfRows = (rows: object[]) => markOf(rows.length, (rows as { updated_at?: string }[]).reduce((top, r) => (r.updated_at && r.updated_at > top ? r.updated_at : top), ''))
 const READY = 'seals:ready'
 const PAGE = 1000
 const AT_ONCE = 4
@@ -83,16 +92,16 @@ const stamp = (rows: unknown[]) => {
  * Brings the seals up to date. The very first time everything is read in parallel (the rolls tell
  * how many seals there are); after that only what changed since the last look.
  */
-export async function refreshSeals(afterWrite = false): Promise<void> {
+export async function refreshSeals(afterWrite = false, glance = false): Promise<void> {
   if (isDemo) return
   // A read already under way may have started before our own write: wait for it, then read again.
   if (loading && afterWrite) await loading.catch(() => undefined)
   // Things written without internet go first, or the server's older copy would cover them.
   if (!flushing && (await getSealQueue()).length > 0) await flushSealQueue()
-  return readSeals()
+  return readSeals(glance)
 }
 
-function readSeals(): Promise<void> {
+function readSeals(glance = false): Promise<void> {
   const sb = getSupabase()
   if (!sb || !navigator.onLine) return Promise.resolve()
   if (loading) return loading
@@ -148,7 +157,14 @@ function readSeals(): Promise<void> {
         if ((data?.length ?? 0) < PAGE) return out
       }
     }
-    const [rollRows, batchRows] = await Promise.all([all<RollRow>('seal_rolls', 'from_no'), all<BatchRow>('seal_batches', 'batch_no')])
+    const markNow = async (table: string) => {
+      const res = await sb.from(table).select('updated_at', { count: 'exact' }).order('updated_at', { ascending: false }).limit(1)
+      return res.error || res.count === null ? null : markOf(res.count, (res.data?.[0] as { updated_at?: string } | undefined)?.updated_at ?? '')
+    }
+    const still =
+      glance && !full && Date.now() - listsReadAt < LISTS_EVERY_MS &&
+      (await Promise.all([markNow('seal_rolls'), markNow('seal_batches')])).join('|') === (await getMeta<string>(LISTS_SEEN))
+    const [rollRows, batchRows] = still ? [[], []] : await Promise.all([all<RollRow>('seal_rolls', 'from_no'), all<BatchRow>('seal_batches', 'batch_no')])
     if (!rollRows || !batchRows) return
 
     const rollsNow = rollRows.map((r): SealRoll => ({ id: r.id, fromNo: r.from_no, toNo: r.to_no, receivedOn: r.received_on, note: r.note ?? '', headerText: r.header_text ?? null, sheetLabel: r.sheet_label ?? null, sheetPos: r.sheet_pos ?? null, sheetCol: r.sheet_col ?? null, sheetWidth: r.sheet_width == null ? null : Number(r.sheet_width), sheetTab: r.sheet_tab ?? null }))
@@ -156,8 +172,8 @@ function readSeals(): Promise<void> {
     const rollStamp = stamp(rollsNow)
     const batchStamp = stamp(batchesNow)
     const [oldRoll, oldBatch] = await Promise.all([getMeta<string>('seals:rolls'), getMeta<string>('seals:batches')])
-    const rollsChanged = full || rollStamp !== oldRoll
-    const batchesChanged = full || batchStamp !== oldBatch
+    const rollsChanged = !still && (full || rollStamp !== oldRoll)
+    const batchesChanged = !still && (full || batchStamp !== oldBatch)
 
     // Only what really differs is written, so a look that found nothing new does not redraw the page.
     const read = changed.map(sealFromRow)
@@ -180,6 +196,7 @@ function readSeals(): Promise<void> {
       }
       if (full) await db.seals.clear()
       if (fresh.length) await db.seals.bulkPut(fresh)
+      if (!still) await setMeta(LISTS_SEEN, `${markOfRows(rollRows)}|${markOfRows(batchRows)}`)
       if (rollsChanged) {
         // Seals of a roll that no longer exists.
         const rollIds = new Set(rollRows.map((r) => r.id))
@@ -199,6 +216,7 @@ function readSeals(): Promise<void> {
       if (fresh.length || batchesChanged) for (const op of await getSealQueue()) await applyLocal(op.fn, op.args, op.id)
       await setMeta(READY, true)
     })
+    if (!still) listsReadAt = Date.now()
     answered = mark
     // The last check: as many seals still out here as on the server. If not (and nothing is waiting to
     // be sent), something was missed: read everything again. Counted twice, as others may be writing.
@@ -279,7 +297,7 @@ export function useSealsLive() {
   useEffect(() => {
     void refreshSeals()
     if (listeners++ === 0) openChannel()
-    const id = window.setInterval(() => document.visibilityState === 'visible' && void refreshSeals(), 5_000)
+    const id = window.setInterval(() => document.visibilityState === 'visible' && void refreshSeals(false, true), 5_000)
     const wake = () => document.visibilityState === 'visible' && void refreshSeals()
     document.addEventListener('visibilitychange', wake)
     window.addEventListener('online', wake)

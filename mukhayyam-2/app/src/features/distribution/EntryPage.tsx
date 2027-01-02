@@ -18,7 +18,7 @@ import { OfflineSendNote } from '../generation/EntryPage'
 import { BandGrid } from '../sheets/BandGrid'
 import { padBands } from '../sheets/loads'
 import { bandAverage, bandsDayAverage, LOAD_UNIT_OPTIONS } from '../sheets/loads'
-import { BackButton, DayJump, DoPreviousFirst, SaveBadge, SentHeader, UnsentBanner } from '../sheets/ui'
+import { BackButton, DayJump, DoPreviousFirst, RefusedBanner, SaveBadge, SentHeader, UnsentBanner } from '../sheets/ui'
 import { useDraft } from '../sheets/useDraft'
 import { useConfirm } from '../../ui/Confirm'
 import { isEditableStatus, statusInfo } from '../sheets/workflow'
@@ -148,6 +148,7 @@ function SheetForm({ date, initial, zones, previous }: {
         </div>
       )}
       {isManagerRole(employee.role) && <BackButton fallback={`/distribution/${date}`} />}
+      <RefusedBanner kind="distribution" date={date} />
       <header className="entry-head">
         <div>
           <h1>{date === todayISO() ? 'كشف اليوم' : `كشف ${dayName(date)}`}</h1>

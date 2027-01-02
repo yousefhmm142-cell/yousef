@@ -129,9 +129,11 @@ export interface SyncState {
   lastOkAt: string | null
   /** A sheet the server keeps refusing (not a connection problem). */
   problem: string | null
+  /** Every such sheet, as «kind:date», for its own page to say so. */
+  refused: string[]
 }
 
-let state: SyncState = { phase: 'idle', lastOkAt: null, problem: null }
+let state: SyncState = { phase: 'idle', lastOkAt: null, problem: null, refused: [] }
 const listeners = new Set<() => void>()
 function setState(next: Partial<SyncState>) {
   state = { ...state, ...next }
@@ -434,9 +436,9 @@ const withPushLock = <T,>(job: () => Promise<T>): Promise<T> => {
   return run
 }
 
-/** Sends every sheet changed on this device, oldest day first. Returns the day the server refused (if any); a connection problem is thrown. */
-async function pushUnsent(who: Employee): Promise<string | null> {
-  let problem: string | null = null
+/** Sends every sheet changed on this device, oldest day first. Returns the sheets the server refused («kind:date»); a connection problem is thrown. */
+async function pushUnsent(who: Employee): Promise<string[]> {
+  const refused: string[] = []
   for (const spec of KINDS) {
     if (!canRead(spec, who)) continue
     const unsent = (await spec.table.filter(hasUnsent).toArray()).sort((a, b) => spec.dateOf(a).localeCompare(spec.dateOf(b)))
@@ -447,11 +449,11 @@ async function pushUnsent(who: Employee): Promise<string | null> {
         if (e instanceof SyncError && e.transient) throw e
         // Refused by the server for a reason other than the connection: keep it here, report it, and carry on with the rest.
         console.error(`sync: ${spec.kind} ${spec.dateOf(doc)} refused`, e)
-        problem = spec.dateOf(doc)
+        refused.push(`${spec.kind}:${spec.dateOf(doc)}`)
       }
     }
   }
-  return problem
+  return refused
 }
 
 async function round(): Promise<void> {
@@ -461,7 +463,9 @@ async function round(): Promise<void> {
   let problem: string | null = null
   try {
     // 1. Send what changed here, oldest day first.
-    problem = await withPushLock(() => pushUnsent(who))
+    const refused = await withPushLock(() => pushUnsent(who))
+    problem = refused[0]?.split(':')[1] ?? null
+    setState({ refused })
     // 2. Bring back what changed elsewhere. The lists (people, generators, zones...) rarely change and
     //    every edit to them refreshes them at once, so they are re-read every couple of minutes only.
     if (Date.now() - lastReferenceAt > REFERENCE_EVERY_MS) {
@@ -557,7 +561,7 @@ export function stopSync() {
   window.clearTimeout(timer)
   window.removeEventListener('online', wake)
   document.removeEventListener('visibilitychange', wake)
-  setState({ phase: 'idle', problem: null })
+  setState({ phase: 'idle', problem: null, refused: [] })
 }
 
 

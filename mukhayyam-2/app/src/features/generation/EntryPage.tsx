@@ -13,13 +13,13 @@ import { advanceOnEnter } from '../../ui/form'
 import { Button } from '../../ui/primitives'
 import { useToast } from '../../ui/Toast'
 import { hasBandValues } from '../sheets/loads'
-import { BackButton, DayJump, DoPreviousFirst, SaveBadge, SentHeader, Stepper, UnsentBanner } from '../sheets/ui'
+import { BackButton, DayJump, DoPreviousFirst, RefusedBanner, SaveBadge, SentHeader, Stepper, UnsentBanner } from '../sheets/ui'
 import { useDraft } from '../sheets/useDraft'
 import { useConfirm } from '../../ui/Confirm'
 import { statusInfo } from '../sheets/workflow'
 import { isManagerRole } from '../../types'
 import { FuelStep, MaintenanceStep, MissingList, NotesField, RunsStep } from './EntrySteps'
-import { applyAutoFigures, isEditableStatus, missingItems, newReport, reconcileReport, reportTotals, type FuelType, type Generator, type SiteReport } from './model'
+import { applyAutoFigures, isEditableStatus, missingItems, newReport, overdrawnFuel, reconcileReport, reportTotals, type FuelType, type Generator, type SiteReport } from './model'
 import { lastReportBefore, saveDraft, submitReport, useFuelTypes, useGenerators, useMissingBefore, useReport, useUnsentBefore } from './repo'
 import { ReportView, useReportContext } from './ReportView'
 import { GeneratorDialog } from './GeneratorDialog'
@@ -142,7 +142,14 @@ function EntryForm({ date, initial, fuelTypes, generators, previous }: {
     navigate(`/generation/${date}`)
   }
 
+  const overdrawn = overdrawnFuel(report).map((f) => `${fuelName(f.fuelTypeId)}: المتبقي أكبر من المجموع`)
+
   async function send() {
+    if (overdrawn.length) {
+      toast(`${overdrawn[0]}. صلّح الرقم أو اكتب الكمية الواردة قبل الإرسال.`, 'danger')
+      goTo(0)
+      return
+    }
     const yes = await confirm({
       title: 'إغلاق اليوم وإرسال التقرير؟',
       message: missing.length ? `في ${missing.length} حقول فارغة. بعد الإرسال يصل التقرير للمدير ولا تقدر تعدّله.` : 'بعد الإرسال يصل التقرير للمدير ولا تقدر تعدّله.',
@@ -173,6 +180,13 @@ function EntryForm({ date, initial, fuelTypes, generators, previous }: {
         </div>
       )}
       {isManagerRole(employee.role) && <BackButton fallback={`/generation/${date}`} />}
+      <RefusedBanner kind="generation" date={date} />
+      {overdrawn.length > 0 && (
+        <div className="banner danger" role="alert">
+          <CircleAlert size={18} />
+          <p>{overdrawn.join('، ')}<span>راجع الرصيد المتبقي، أو اكتب «الكمية الواردة» إذا وصل سولار.</span></p>
+        </div>
+      )}
       <header className="entry-head">
         <div>
           <h1>{date === todayISO() ? 'تقرير اليوم' : `تقرير ${dayName(date)}`}</h1>

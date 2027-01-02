@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { computeAlerts } from './alerts'
-import { applyAutoFigures, defaultAlertSettings, expectedConsumption, hoursFromRuns, newReport, reconcileReport, type Generator } from './model'
+import { applyAutoFigures, defaultAlertSettings, expectedConsumption, hoursFromRuns, newReport, overdrawnFuel, reconcileReport, type Generator, type SiteReport } from './model'
+import { reportToRows } from './remote'
 
 const fuelTypes = [{ id: 1, name: 'سولار صناعي', isActive: true, sortOrder: 1 }]
 const gens: Generator[] = [
@@ -64,5 +65,23 @@ describe('worked-out report figures', () => {
     r.fuel[0]!.closingBalance = 2180
     applyAutoFigures(r, null)
     expect(computeAlerts(r, { history: [], generators: map, fuelNames: new Map(), settings: defaultAlertSettings }).some((a) => a.kind === 'expected_consumption')).toBe(false)
+  })
+})
+
+describe('more left than there was', () => {
+  const report = (closing: number) =>
+    applyAutoFigures(
+      { id: 'r', reportDate: '2027-01-02', fuel: [{ id: 'f', fuelTypeId: 1, openingBalance: 7000, receivedQty: null, totalQty: null, closingBalance: closing, consumption: null, shipmentNo: '', notes: '' }], generators: [], maintenance: [], generalNotes: '' } as unknown as SiteReport,
+      null,
+    )
+  it('is pointed out before sending', () => {
+    expect(overdrawnFuel(report(8888)).map((f) => f.fuelTypeId)).toEqual([1])
+    expect(overdrawnFuel(report(6000))).toEqual([])
+  })
+  // The server refuses a negative consumption, and that once kept the whole report on the operator's phone.
+  it('still goes up: the typed figures, without the impossible one', () => {
+    const row = (closing: number) => reportToRows(report(closing)).children.find((c) => c.table === 'site_report_fuel')!.rows[0] as unknown as { closing_balance: number; consumption: number | null }
+    expect(row(8888)).toMatchObject({ closing_balance: 8888, consumption: null })
+    expect(row(6000)).toMatchObject({ closing_balance: 6000, consumption: 1000 })
   })
 })

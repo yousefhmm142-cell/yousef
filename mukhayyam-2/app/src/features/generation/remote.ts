@@ -99,10 +99,12 @@ export function reportToRows(r: SiteReport): { header: Record<string, unknown>; 
           received_qty: f.receivedQty,
           total_qty: f.totalQty,
           closing_balance: f.closingBalance,
-          consumption: f.consumption,
+          // The server refuses an impossible figure, and one refused line keeps the whole report on this
+          // device: what was typed still goes up, only what cannot be worked out from it stays empty.
+          consumption: f.consumption !== null && f.consumption < 0 ? null : f.consumption,
           shipment_no: text(f.shipmentNo),
           supplier: text(f.supplier ?? ''),
-          unit_price: f.unitPrice ?? null,
+          unit_price: f.unitPrice != null && f.unitPrice >= 1000 ? null : (f.unitPrice ?? null),
           notes: text(f.notes),
         })),
       },

@@ -1,8 +1,9 @@
 import { EmptyArt } from '../../ui/fx/EmptyArt'
 import { Skeleton } from '../../ui/fx/Skeleton'
-import { CalendarDays, Check, ChevronLeft, ChevronRight, CircleCheck, ClipboardList, Clock, MessageCircle, Printer, Send, TriangleAlert, Undo2, WifiOff, type LucideIcon } from 'lucide-react'
+import { CalendarDays, Check, ChevronLeft, ChevronRight, CircleAlert, CircleCheck, ClipboardList, Clock, MessageCircle, Printer, Send, TriangleAlert, Undo2, WifiOff, type LucideIcon } from 'lucide-react'
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { Link, useNavigate } from 'react-router'
+import { useSyncState } from '../../data/sync'
 import { formatTime, formatWeekday } from '../../lib/format'
 import { addDays, dayName, describeDay, isISODate, todayISO, type ISODate } from '../../lib/dates'
 import { useNow } from '../../lib/useNow'
@@ -158,6 +159,17 @@ export function DayJump({ date, hrefFor }: { date: ISODate; hrefFor(date: ISODat
 }
 
 /** Earlier days that were started or returned but not sent. */
+/** Typed and kept here, but the server would not take it: a small dot is not enough to say that. */
+export function RefusedBanner({ kind, date }: { kind: 'generation' | 'distribution'; date: ISODate }) {
+  if (!useSyncState().refused.includes(`${kind}:${date}`)) return null
+  return (
+    <div className="banner danger" role="alert">
+      <CircleAlert size={18} />
+      <p>هاد الكشف لسا ما وصل للمدير<span>الخادم ما قبله. اللي كتبته محفوظ على جهازك: راجع الأرقام، وإذا ضلّت الرسالة ابعت صورة الشاشة للمسؤول.</span></p>
+    </div>
+  )
+}
+
 export function UnsentBanner({ sheets, hrefFor, title }: {
   sheets: Array<{ id: string; date: ISODate; status: SheetStatus }>
   hrefFor(date: ISODate): string

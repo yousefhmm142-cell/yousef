@@ -267,6 +267,9 @@ export function reportTotals(r: SiteReport) {
 /** True when the run went past midnight (e.g. 20:00 -> 01:00). */
 export const crossesMidnight = (run: GeneratorRun) => !!run.start && !!run.end && run.end < run.start
 
+/** Fuel lines saying more is left than there was: an entry slip (often the received quantity not typed yet). */
+export const overdrawnFuel = (r: SiteReport) => r.fuel.filter((f) => f.totalQty !== null && f.closingBalance !== null && f.closingBalance > f.totalQty)
+
 /** Plain-language list of what is still empty, shown before sending. */
 export function missingItems(r: SiteReport, fuelName: (id: number) => string, generatorName: (id: number) => string): string[] {
   const out: string[] = []
