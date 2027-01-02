@@ -492,7 +492,9 @@ export const passing = (error: { code?: string }, status: number) =>
 /** Writes a refused or re-sent change back into the line. */
 export async function resendSealWrite(fn: string, args: Record<string, unknown>): Promise<void> {
   if (!OFFLINE_OK.has(fn)) throw new SealError('unknown')
-  await queueOp(fn, args, false)
+  // Sent again by hand from the refused list: a deliberate write over whatever is there now.
+  const { p_seen_status: _status, p_seen_details: _details, ...rest } = args
+  await queueOp(fn, rest, false)
 }
 
 let flushing: Promise<void> | null = null
@@ -520,6 +522,7 @@ async function drain() {
   let sent = 0
   let refused = 0
   let done = 0
+  const taken: unknown[] = []
   for (;;) {
     const op = (await getSealQueue())[0]
     if (!op) break
@@ -532,11 +535,13 @@ async function drain() {
       }
       let code = ''
       try { fail(res.error, res.status) } catch (e) { code = e instanceof SealError ? e.code : '' }
-      if (!(await rememberRejected({ source: 'seals', id: op.id, label: opLabels[op.fn] ?? 'تعديل أختام', code, payload: { fn: op.fn, args: op.args } }))) {
+      const label = code === 'seal_changed' ? `تسجيل الختم ${String(op.args.p_seal)} (سجّله غيرك قبلك)` : (opLabels[op.fn] ?? 'تعديل أختام')
+      if (!(await rememberRejected({ source: 'seals', id: op.id, label, code, payload: { fn: op.fn, args: op.args } }))) {
         say('سجل العمليات المرفوضة ممتلئ. راجعه من حسابي؛ العملية بعدها بالطابور.', 'danger')
         break
       }
       refused++
+      if (code === 'seal_changed') taken.push(op.args.p_seal)
     } else {
       done++
       if (!op.quiet) sent++
@@ -556,7 +561,8 @@ async function drain() {
     if ((await getSealQueue()).length === 0) await setMeta('seals:batches', '')
     await readSeals()
     if (sent > 0) say(`وصل المدير ${sent} ${sent > 10 ? 'عملية' : 'عمليات'} على الأختام`)
-    if (refused > 0) say(`${refused} من عمليات الأختام ما انقبلت (تعارضت مع شي تغيّر). تفاصيلها محفوظة في حسابي.`, 'danger')
+    if (taken.length) say(`${taken.length > 1 ? 'الأختام' : 'الختم'} ${taken.join('، ')} سجّله غيرك قبلك، فما انكتب تسجيلك فوقه. افتحه وشوف المسجّل.`, 'danger')
+    if (refused > taken.length) say(`${refused - taken.length} من عمليات الأختام ما انقبلت (تعارضت مع شي تغيّر). تفاصيلها محفوظة في حسابي.`, 'danger')
   }
 }
 
@@ -579,8 +585,11 @@ export const assignBatch = (batchId: string, technicianId: string) => call<void>
 
 export const unissue = (seals: number[]) => call<number>('seal_unissue', { p_seals: seals })
 
-export const recordSeal = (sealNo: number, status: 'used' | 'damaged' | 'lost' | 'issued', usedOn: string | null, details: string, taskId?: string|null) =>
-  taskId===undefined ? call<void>('seal_record', { p_seal: sealNo, p_status: status, p_date: usedOn, p_details: details }) : call<void>('seal_record_task',{p_seal:sealNo,p_status:status,p_date:usedOn,p_details:details,p_task:taskId})
+/** `seen` is what the screen showed on this seal: the server will not write over a record made elsewhere since. */
+export const recordSeal = (sealNo: number, status: 'used' | 'damaged' | 'lost' | 'issued', usedOn: string | null, details: string, taskId?: string|null, seen?: { status: SealStatus; details: string }) => {
+  const args = { p_seal: sealNo, p_status: status, p_date: usedOn, p_details: details, ...(seen ? { p_seen_status: seen.status, p_seen_details: seen.details } : {}) }
+  return taskId===undefined ? call<void>('seal_record', args) : call<void>('seal_record_task', { ...args, p_task: taskId })
+}
 
 /** One queued/atomic operation: the task and its seal always succeed together. */
 export const finishTaskWithSeal = (sealNo:number,taskId:string,technician:string|null,date:string,work:string,board:string,subscriber:string,actor:string) =>
@@ -647,6 +656,7 @@ const messages: Record<string, string> = {
   seal_not_available: 'الختم غير متاح أو مربوط بمهمة أخرى. حدّث بياناته وراجعه.',
   work_required: 'اكتب العمل المنجز قبل حفظ الختم وإنجاز المهمة.',
   operation_conflict: 'هذه المحاولة مسجّلة ببيانات مختلفة. افتح الختم وراجعه من جديد.',
+  seal_changed: 'هذا الختم سجّله غيرك قبلك. افتحه وشوف المسجّل عليه قبل ما تعدّله.',
 }
 export function sealErrorText(e: unknown): string {
   if (!(e instanceof SealError)) return 'تعذّر الحفظ. حاول مرة أخرى.'

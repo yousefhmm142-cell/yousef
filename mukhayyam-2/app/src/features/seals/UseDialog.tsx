@@ -3,7 +3,7 @@ import {useEmployee} from '../../auth/AuthProvider'
 import {TaskPicker,type SealTaskChoice} from './TaskPicker'
 import {matchesChoice} from './taskChoices'
 import { getSupabase } from '../../data/supabase'
-import { Check, Plus, Stamp, X } from 'lucide-react'
+import { Check, CircleAlert, Plus, Stamp, X } from 'lucide-react'
 import { FootHint,SummaryAside,saveOnCtrlEnter } from '../../ui/SummaryAside'
 import { useEffect,useRef,useState } from 'react'
 import { todayISO } from '../../lib/dates'
@@ -14,7 +14,7 @@ import { useToast } from '../../ui/Toast'
 import { useConfirm } from '../../ui/Confirm'
 import { SubscriberField } from '../tasks/SubscriberField'
 import { recordSeal,finishTaskWithSeal,returnToStock,sealErrorText } from './repo'
-import { composeDetails,ordinalWord,parseSealNumbers,splitDetails,WORK_CHOICES,type Seal,type SealData, previousOnBoard } from './model'
+import { composeDetails,ordinalWord,parseSealNumbers,sealStatusInfo,splitDetails,WORK_CHOICES,type Seal,type SealData, previousOnBoard } from './model'
 import { SealHistoryButton } from './SealHistory'
 import { dayLabel,SealPill } from './parts'
 import { buzz } from '../../lib/appearance'
@@ -52,6 +52,10 @@ export function UseDialog({ data, seal, onClose }: { data: SealData; seal?: Seal
 
   const n = parseSealNumbers(no).numbers[0]
   const found = n ? data.seals.find((s) => s.sealNo === n) : undefined
+  // What this seal said when it was opened here: a different record on it now was made on another device.
+  const [opened, setOpened] = useState<Pick<Seal, 'sealNo' | 'status' | 'details'> | null>(null)
+  if (found?.sealNo !== opened?.sealNo) setOpened(found ? { sealNo: found.sealNo, status: found.status, details: found.details } : null)
+  const changedElsewhere = !busy && !!found && opened?.sealNo === found.sealNo && (found.status === 'used' || found.status === 'damaged' || found.status === 'lost') && (found.status !== opened.status || found.details !== opened.details)
   useEffect(()=>{setTaskQuery('');setPickedTask(null);setCandidates([]);recentTasks.current=[]},[found?.sealNo,found?.technicianId])
   useEffect(()=>{let live=true;setLinkError(false);setTasksLoading(false)
     if(!found?.technicianId){setCandidates([]);return}
@@ -113,6 +117,8 @@ export function UseDialog({ data, seal, onClose }: { data: SealData; seal?: Seal
 
   async function save(next: boolean) {
     if (!found || bad || draft.offer || busy) return
+    if (changedElsewhere && !(await confirm({ title: `الختم ${found.sealNo} انسجّل من جهاز تاني`, message: `المسجّل عليه هلا: ${sealStatusInfo[found.status].label}${found.details ? ` — ${found.details}` : ''}. إذا حفظت بتكتب فوقه.`, confirmLabel: 'اكتب فوقه', danger: true }))) return
+    const seen = { status: found.status, details: found.details }
     setBusy(true)
     setError(null)
     try {
@@ -124,10 +130,10 @@ export function UseDialog({ data, seal, onClose }: { data: SealData; seal?: Seal
       const pending=choice?.task_status && choice.task_status!=='done'
       if(status==='used' && pending && choice){
         await finishTaskWithSeal(no,choice.id,choice.is_prepared?found.technicianId:null,date,work.trim(),board.trim(),subscriberLine,me.id)
-      }else await recordSeal(no, status, date, line, status==='used' ? taskId || null : null)
+      }else await recordSeal(no, status, date, line, status==='used' ? taskId || null : null, seen)
       draft.clear()
       buzz()
-      toast(`سُجّل الختم ${no}`, 'ok', wasOut ? { label: 'تراجع', run: async () => { try { await recordSeal(no, 'issued', null, ''); toast(`رجع الختم ${no} «غير مستخدم»`) } catch { toast('ما قدرنا نتراجع. افتح الختم وألغِ تسجيله.', 'danger') } } } : undefined)
+      toast(`سُجّل الختم ${no}`, 'ok', wasOut ? { label: 'تراجع', run: async () => { try { await recordSeal(no, 'issued', null, '', undefined, { status, details: line }); toast(`رجع الختم ${no} «غير مستخدم»`) } catch { toast('ما قدرنا نتراجع. افتح الختم وألغِ تسجيله.', 'danger') } } } : undefined)
       if (next && !seal) {
         setNo('');setTaskId('')
         setBoard('')
@@ -164,7 +170,7 @@ export function UseDialog({ data, seal, onClose }: { data: SealData; seal?: Seal
     if (!yes) return
     setBusy(true)
     try {
-      if (kind === 'undo') await recordSeal(seal.sealNo, 'issued', null, '')
+      if (kind === 'undo') await recordSeal(seal.sealNo, 'issued', null, '', undefined, { status: seal.status, details: seal.details })
       else await returnToStock([seal.sealNo])
       draft.clear()
       toast(kind === 'undo' ? `أُلغي تسجيل الختم ${seal.sealNo}` : `رجع الختم ${seal.sealNo} للمخزن`)
@@ -237,6 +243,7 @@ export function UseDialog({ data, seal, onClose }: { data: SealData; seal?: Seal
           <div className="seal-found" data-bad>{bad}</div>
         ) : null}
 
+        {changedElsewhere && <div className="banner danger" role="alert"><CircleAlert size={18} /><p>هذا الختم انسجّل من جهاز تاني وانت فاتحه<span>{found ? `${sealStatusInfo[found.status].label}${found.details ? ` — ${found.details}` : ''}` : ''}</span></p></div>}
         {draft.offer && <div className="seal-draft-offer">
           <div><b>إلك مسودة على هالختم</b><small>بتقدر ترجع للبيانات اللي عبّيتها على هالجهاز.</small></div>
           <Button variant="primary" onClick={restoreDraft}>متابعة</Button>

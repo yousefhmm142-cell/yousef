@@ -1446,4 +1446,21 @@ insert into attendance_punches(employee_id,kind,at,method,recorded_by,reason)
  select id,'in',((select first from test.shift_fill) - d + time '14:10') at time zone 'Asia/Gaza','manual',(select id from employees where role='admin' limit 1),'فحص' from test.late_once, generate_series(2,4) d;
 select test.login('رامي أبو عجوة');set role authenticated;
 select test.ok(public.attendance_fill_week((select first from test.shift_fill),array[(select id from test.late_once)])=0, 'an evening worker with no settled departure is still left alone');
+-- Two accountants on the seals (update 81): nobody writes over a record they have not seen.
+reset role; select test.login('رامي أبو عجوة'); set role authenticated;
+select public.seal_add_roll(199001, null, public.seal_today(), null);
+select public.seal_record(199001, 'used', null, 'طبلون 1 فحص', 'in_stock', '');
+reset role; select test.login('مسؤول النظام'); set role authenticated;
+select test.fails($$select public.seal_record(199001, 'damaged', null, 'تالف', 'in_stock', '')$$, 'seal_changed:199001', 'a record another accountant made is not written over unseen');
+select test.fails($$select public.seal_record_task(199001, 'damaged', null, 'تالف', null, 'in_stock', '')$$, 'seal_changed:199001', 'nor through the task form');
+select public.seal_record(199001, 'used', null, 'طبلون 1 فحص', 'in_stock', '');
+select test.ok((select status from public.seals where seal_no = 199001) = 'used', 'the very same record is accepted quietly');
+select public.seal_record(199001, 'damaged', null, 'تالف', 'used', 'طبلون 1 فحص');
+select test.ok((select status from public.seals where seal_no = 199001) = 'damaged', 'once seen, it can be corrected');
+reset role; select test.login('رامي أبو عجوة'); set role authenticated;
+select public.seal_record(199001, 'used', null, 'من تطبيق قديم');
+select test.ok((select status from public.seals where seal_no = 199001) = 'used', 'an older app, which says nothing about what it saw, still records');
+select public.seal_record(199001, 'lost', null, 'ضائع', 'in_stock', '');
+select test.ok((select status from public.seals where seal_no = 199001) = 'lost', 'one''s own earlier record is never a conflict');
+reset role;
 \echo 'ALL CHECKS PASSED'

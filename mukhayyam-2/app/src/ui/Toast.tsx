@@ -22,7 +22,8 @@ export function ToastProvider({ children }: { children: ReactNode }) {
   const show = useCallback((text: string, tone: ToastTone = 'ok', action?: ToastAction) => {
     const id = nextId.current++
     // With a button it stays longer, so there is time to press it.
-    const ms = action ? 6000 : 3200
+    // A refusal has to be read: it stays longer than a «saved».
+    const ms = action ? 6000 : tone === 'danger' ? 7000 : 3200
     setItems((all) => [...all.slice(-2), { id, text, tone, action, ms }])
     window.setTimeout(() => setItems((all) => all.filter((t) => t.id !== id)), ms)
   }, [])
