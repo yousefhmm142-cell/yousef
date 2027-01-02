@@ -10,6 +10,7 @@ import { serverNow } from '../../lib/clock'
 import { bySortOrder } from '../generation/repo'
 import { SheetStateError } from '../sheets/workflow'
 import type { Channel, NewTask, Task, TaskPriority, TaskStatus, TaskType } from './model'
+import { theTask } from './model'
 
 // Tasks live on the server; this device keeps a copy for reading (also offline). Creating,
 // sending and cancelling need internet, since the order goes out by WhatsApp or SMS anyway.
@@ -107,7 +108,8 @@ export async function refreshTasks(opts: { full?: boolean } = {}): Promise<boole
   if (!sb || !navigator.onLine) return false
   // What was written without internet goes up first; anything still waiting stays on screen.
   await flushActions()
-  const waiting = new Set((await getActions()).filter((a) => (a.table === 'tasks' || a.table === 'task_complete_seals')).map((a) => String(a.row?.id ?? a.rowId)))
+  // What this device had before asking: only these can be found to have left the list.
+  const known = new Set(await db.tasks.toCollection().primaryKeys())
   const full = opts.full === true || !lastSeen || Date.now() - lastFull > FULL_EVERY_MS
   const since = new Date(Date.now() - 120 * 86_400_000).toISOString()
   const raw:TaskRow[]=[]
@@ -121,11 +123,14 @@ export async function refreshTasks(opts: { full?: boolean } = {}): Promise<boole
   }
   const rows=[...new Map(raw.map(row=>[row.id,taskFromRow(row)])).values()]
   const newest = raw.reduce<string | null>((m, r) => (r.updated_at && (!m || r.updated_at > m) ? r.updated_at : m), null)
-  await db.transaction('rw', db.tasks, async () => {
+  await db.transaction('rw', db.tasks, db.meta, async () => {
+    // Read now, not before the download: on a slow line something is often written here meanwhile,
+    // and the older copy that arrives must neither take it off the screen nor turn it back.
+    const waiting = new Set((await getActions()).filter((a) => a.table === 'tasks' || a.table === 'task_complete_seals' || a.table === 'outgoing_messages')
+      .map((a) => String(a.table === 'outgoing_messages' ? a.row?.task_id : (a.row?.id ?? a.rowId))))
     if (full) {
       const keep = new Set(rows.map((r) => r.id))
-      const old = await db.tasks.toArray()
-      await db.tasks.bulkDelete(old.filter((t) => !keep.has(t.id) && !waiting.has(t.id)).map((t) => t.id))
+      await db.tasks.bulkDelete([...known].filter((id) => !keep.has(id) && !waiting.has(id)))
     }
     await db.tasks.bulkPut(rows.filter((r) => !waiting.has(r.id)))
   })
@@ -201,13 +206,23 @@ async function queued<T>(run: () => Promise<T>): Promise<T> {
 export async function assignFromPreparation(task: Task, assigneeIds: string[], priority: Task['priority'], expectedMinutes: number): Promise<Task> {
   const sb = getSupabase()
   if (!sb || !navigator.onLine) throw new SheetStateError('offline')
+  // A task just prepared on a weak line may not be on the server yet.
+  await flushActions()
   const res = await sb.from('tasks')
     .update({ assignee_id: assigneeIds[0], assignee_ids: assigneeIds, priority, expected_minutes: expectedMinutes })
     .eq('id', task.id).eq('status', 'new').is('assignee_id', null)
     .select('*').abortSignal(AbortSignal.timeout(12_000)).maybeSingle()
-  check(res.error, res.status)
-  if (!res.data) throw new SheetStateError('assignment_changed')
-  const updated = taskFromRow(res.data as TaskRow)
+  let row = res.data as TaskRow | null
+  if (res.error || !row) {
+    // The save may have arrived and only the answer got lost: look before saying it failed.
+    const now = await sb.from('tasks').select('*').eq('id', task.id).abortSignal(AbortSignal.timeout(12_000)).maybeSingle()
+    const held = now.data as TaskRow | null
+    const given = held?.assignee_ids?.length === assigneeIds.length && assigneeIds.every((id) => held.assignee_ids!.includes(id))
+    if (given) row = held
+    else check(res.error, res.status)
+  }
+  if (!row) throw new SheetStateError('assignment_changed')
+  const updated = taskFromRow(row)
   await db.tasks.put(updated).catch(() => {})
   return updated
 }
@@ -233,7 +248,7 @@ export async function returnTaskToWaiting(task: Task): Promise<void> {
   const local = () => db.tasks.update(task.id, patch).then(() => undefined)
   if (isDemo) { await local(); return }
   await queued(() => runOrQueue(
-    { table: 'tasks', op: 'update', rowId: task.id, row: { assignee_id: null, assignee_ids: [] }, label: `إرجاع المهمة ${task.number} لانتظار فني`, quiet: true },
+    { table: 'tasks', op: 'update', rowId: task.id, row: { assignee_id: null, assignee_ids: [] }, label: `إرجاع ${theTask(task)} لانتظار فني`, quiet: true },
     local, { background: true },
   ))
 }
@@ -422,6 +437,6 @@ export async function completeTaskWithSeals(task:Task,seals:number[],notes:strin
  const now=serverNow().toISOString()
  const local=async()=>{await db.tasks.update(task.id,{status:'done',completedAt:now,completionNotes:notes,completedWork:work,usedSeals:seals});for(const no of seals)await db.seals.update(no,{status:'used',usedOn:todayISO(),details:composeDetails({board,work,subscriber:task.subscriberName}),boardNo:board,taskId:task.id})}
  if(isDemo){await local();return}
- const outcome=await runOrQueue({table:'task_complete_seals',op:'rpc',rowId:task.id,row:{p_task:task.id,p_seals:seals,p_notes:notes,p_work:work,p_board:board,p_operation:operation,p_time:now,p_offline:!navigator.onLine},label:`إنجاز المهمة ${task.number} وربط الأختام`},local)
+ const outcome=await runOrQueue({table:'task_complete_seals',op:'rpc',rowId:task.id,row:{p_task:task.id,p_seals:seals,p_notes:notes,p_work:work,p_board:board,p_operation:operation,p_time:now,p_offline:!navigator.onLine},label:`إنجاز ${theTask(task)} وربط الأختام`},local)
  if(outcome==='sent'){await local();await refreshTasks()}
 }

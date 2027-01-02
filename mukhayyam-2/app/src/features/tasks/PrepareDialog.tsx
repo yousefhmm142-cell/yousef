@@ -10,7 +10,7 @@ import { Button } from '../../ui/primitives'
 import { useToast } from '../../ui/Toast'
 import { createTask,updatePreparedTask,useTasks,useTaskTypes } from './repo'
 import type { Task } from './model'
-import { typicalMinutes } from './model'
+import { theTask, typicalMinutes } from './model'
 import { SubscriberHistoryNote } from './SubscriberHistoryNote'
 import { errText } from './TaskDialogs'
 import { PLACES,placeFor } from './places'
@@ -64,7 +64,7 @@ export function PrepareDialog({ onClose }: { onClose(): void }) {
     setError(null)
     try {
       const t = await createTask({ typeId, assigneeId: null, details: fullDetails, subscriberName: areaTask ? '' : name, subscriberPhone: areaTask ? null : phone || null, zoneId: null, location: areaTask ? areaLocation : where, priority: 'normal', expectedMinutes: typicalMinutes(allTasks ?? [], typeId) ?? 30 }, me.id)
-      toast(`جُهّزت المهمة ${t.number}، بانتظار فني`)
+      toast(`جُهّزت ${theTask(t)}، بانتظار فني`)
       if (again) {
         setName(''); clearPick(); setTaskTypes([]); setAreas([]); setDetails(''); setPlace(''); setLocation(''); setBusy(false)
       } else onClose()

@@ -26,7 +26,7 @@ export function SubscriberHistoryNote({ name, phone, exceptId }: { name: string;
         <div className="sh-row warn">
           <TriangleAlert size={17} aria-hidden="true" />
           <span>
-            له مهمة مفتوحة <b className="num">#{first.number}</b> ({type(first.typeId)}){first.assigneeId ? ` عند ${who(first.assigneeId)}` : ' لسا بدون فني'} من {durationText(Math.max(1, Math.round((now.getTime() - Date.parse(first.createdAt)) / 60_000)))}
+            له مهمة مفتوحة <b className="num">#{first.number || '…'}</b> ({type(first.typeId)}){first.assigneeId ? ` عند ${who(first.assigneeId)}` : ' لسا بدون فني'} من {durationText(Math.max(1, Math.round((now.getTime() - Date.parse(first.createdAt)) / 60_000)))}
             {h.open.length > 1 && <> و{h.open.length - 1} غيرها</>}
           </span>
           <button type="button" className="link-btn" onClick={() => setShown((x) => !x)}>{shown ? 'إخفاء' : 'افتحها'}</button>
@@ -36,7 +36,7 @@ export function SubscriberHistoryNote({ name, phone, exceptId }: { name: string;
         <ul className="sh-open">
           {h.open.map((t) => (
             <li key={t.id}>
-              <b className="num">#{t.number}</b> {type(t.typeId)} · <span className={`sh-st ${taskStatusInfo[t.status].tone}`}>{taskStatusInfo[t.status].label}</span>
+              <b className="num">#{t.number || '…'}</b> {type(t.typeId)} · <span className={`sh-st ${taskStatusInfo[t.status].tone}`}>{taskStatusInfo[t.status].label}</span>
               {t.details && <small>{t.details}</small>}
             </li>
           ))}

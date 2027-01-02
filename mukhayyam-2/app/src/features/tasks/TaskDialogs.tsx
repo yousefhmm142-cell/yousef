@@ -20,7 +20,7 @@ import { useConfirm } from '../../ui/Confirm'
 import { SheetStateError } from '../sheets/workflow'
 import { smsUrl,taskLink,taskMessage,taskSmsCompany,taskSmsFull,whatsappUrl } from './message'
 import { sendCompanySms,smsError } from '../sms/repo'
-import {
+import { theTask,
 isSharedTask,durationText,typicalMinutes,
 elapsedMinutes,
 EXPECTED_OPTIONS,
@@ -123,7 +123,7 @@ export function GiveDialog({ task, technicians, typeName, zoneName, onClose, fro
       const next = saved.current ?? await (fromPreparation ? assignFromPreparation(task, assigneeIds, priority, expected) : assignTask(task, tech.id, priority, expected,assigneeIds))
       saved.current=next;setLocked(true)
       const via = shared && channel==='sms' ? await sendSharedOrder(next,request) : await sendOrder(next, channel, { ...tech, phone: tech.phone! }, { type: typeName(next.typeId), zone: zoneName(next.zoneId) }, isManagerRole(me.role))
-      toast(via==='already' ? 'الرسالة مُرسلة للفنيين من قبل، ما كرّرنا الإرسال.' : `أُرسلت المهمة ${next.number} إلى ${selectedNames}${via === 'company' ? ' · SMS من اشتراك الشركة' : ''}`)
+      toast(via==='already' ? 'الرسالة مُرسلة للفنيين من قبل، ما كرّرنا الإرسال.' : `أُرسلت ${theTask(next)} إلى ${selectedNames}${via === 'company' ? ' · SMS من اشتراك الشركة' : ''}`)
     } catch (e) {
       toast(errText(e), 'danger')
     }
@@ -132,12 +132,12 @@ export function GiveDialog({ task, technicians, typeName, zoneName, onClose, fro
 
   async function cancel() {
     if (busy || fromPreparation) return
-    const yes = await confirm({ title: `إلغاء المهمة ${task.number}؟`, confirmLabel: 'أوكي', danger: true })
+    const yes = await confirm({ title: `إلغاء ${theTask(task)}؟`, confirmLabel: 'أوكي', danger: true })
     if (!yes) return
     setBusy('cancel')
     try {
       await cancelTask(task)
-      toast(`أُلغيت المهمة ${task.number}`)
+      toast(`أُلغيت ${theTask(task)}`)
       onClose()
     } catch (e) {
       setError(errText(e))
@@ -148,7 +148,7 @@ export function GiveDialog({ task, technicians, typeName, zoneName, onClose, fro
   const aside = (
     <SummaryAside
       title="ملخص الإرسال"
-      tag={`مهمة ${task.number}`}
+      tag={theTask(task, 'مهمة')}
       bigLabel="الفني"
       big={selectedNames || 'اختر الفنيين'}
       rows={[['المطلوب', typeName(task.typeId)], ['المشترك', task.subscriberName], ['الجوال', task.subscriberPhone ? <bdi dir="ltr">{formatPhone(task.subscriberPhone)}</bdi> : ''], ['المكان', [zoneName(task.zoneId), task.location].filter(Boolean).join(' · ')]]}
@@ -161,7 +161,7 @@ export function GiveDialog({ task, technicians, typeName, zoneName, onClose, fro
     <Dialog
       open
       onClose={onClose}
-      title={`أعطِ المهمة ${task.number} للفنيين`}
+      title={`أعطِ ${theTask(task)} للفنيين`}
       subtitle="اختر فني أو أكثر وابعتها بضغطة."
       icon={<MessageCircle size={20} />}
       aside={aside}
@@ -271,7 +271,7 @@ export function NewTaskDialog({ technicians, onClose, typeName, zoneName }: {
       )
       saved.current=task;setLocked(true)
       const via = shared && channel==='sms' ? await sendSharedOrder(task,request) : await sendOrder(task, channel, { ...tech, phone: tech.phone! }, { type: typeName(task.typeId), zone: zoneName(task.zoneId) }, isManagerRole(me.role))
-      toast(via==='already' ? 'الرسالة مُرسلة للفنيين من قبل، ما كرّرنا الإرسال.' : `أُرسلت المهمة ${task.number} إلى ${selectedNames}${via === 'company' ? ' · SMS من اشتراك الشركة' : ''}`)
+      toast(via==='already' ? 'الرسالة مُرسلة للفنيين من قبل، ما كرّرنا الإرسال.' : `أُرسلت ${theTask(task)} إلى ${selectedNames}${via === 'company' ? ' · SMS من اشتراك الشركة' : ''}`)
     } catch (e) {
       toast(errText(e), 'danger')
     }
@@ -404,12 +404,12 @@ export function TaskDialog({ task, tech, participants, typeName, zoneName, now, 
 
   async function cancel() {
     if (busy) return
-    const yes = await confirm({ title: `إلغاء المهمة ${task.number}؟`, confirmLabel: 'أوكي', danger: true })
+    const yes = await confirm({ title: `إلغاء ${theTask(task)}؟`, confirmLabel: 'أوكي', danger: true })
     if (!yes) return
     setBusy('cancel')
     try {
       await cancelTask(task)
-      toast(`أُلغيت المهمة ${task.number}`)
+      toast(`أُلغيت ${theTask(task)}`)
       onClose()
     } catch (e) {
       toast(errText(e), 'danger')
@@ -427,7 +427,7 @@ export function TaskDialog({ task, tech, participants, typeName, zoneName, now, 
   ]
 
   return (
-    <Dialog open onClose={onClose} title={`مهمة${isSharedTask(task) ? ' مشتركة' : ''} ${task.number} · ${typeName}`} >
+    <Dialog open onClose={onClose} title={`${theTask(task, isSharedTask(task) ? 'مهمة مشتركة' : 'مهمة')} · ${typeName}`} >
       <div className="task-detail">
         <div className="task-detail-head">
           <Pill tone={isOverdue(task, now) ? 'danger' : taskStatusInfo[task.status].tone}>
@@ -507,11 +507,11 @@ export function ReassignTaskDialog({task,technicians,onClose}:{task:Task;technic
     setBusy(true);setError(null)
     try {
       await assignTask(task,tech.id,task.priority,task.expectedMinutes,[tech.id])
-      toast(`تحوّلت المهمة ${task.number} إلى ${tech.fullName}`)
+      toast(`تحوّلت ${theTask(task)} إلى ${tech.fullName}`)
       onClose()
     } catch(e) {setError(errText(e));setBusy(false)}
   }
-  return <Dialog open onClose={()=>{if(!busy)onClose()}} title={`تحويل المهمة ${task.number} لفني آخر`} footer={<><Button variant="ghost" disabled={busy} onClick={onClose}>إلغاء</Button><Button variant="primary" busy={busy} disabled={!selected || busy} onClick={()=>void transfer()}>حفظ التحويل</Button></>}>
+  return <Dialog open onClose={()=>{if(!busy)onClose()}} title={`تحويل ${theTask(task)} لفني آخر`} footer={<><Button variant="ghost" disabled={busy} onClick={onClose}>إلغاء</Button><Button variant="primary" busy={busy} disabled={!selected || busy} onClick={()=>void transfer()}>حفظ التحويل</Button></>}>
     <label className="field"><span className="label">الفني الجديد</span><select className="select" value={selected} disabled={busy} onChange={e=>setSelected(e.target.value)}><option value="">اختر الفني</option>{choices.map(t=><option key={t.id} value={t.id}>{t.fullName}</option>)}</select></label>
     {isSharedTask(task) && <p className="field-hint">المهمة المشتركة رح تصير عند الفني الجديد لحاله.</p>}
     <p className="field-hint">بتبقى نفس المهمة وتفاصيلها. ما بنرسل رسالة تلقائيًا عند التحويل.</p>

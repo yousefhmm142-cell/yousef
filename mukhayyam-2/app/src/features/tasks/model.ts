@@ -79,6 +79,8 @@ export const EXPECTED_OPTIONS = [15, 30, 45, 60, 90, 120, 180, 240]
 
 export const taskAssignees = (t: Pick<Task, 'assigneeId' | 'assigneeIds'>): string[] => [...new Set(t.assigneeIds?.length ? t.assigneeIds : t.assigneeId ? [t.assigneeId] : [])]
 export const isAssignedTo = (t: Pick<Task, 'assigneeId' | 'assigneeIds'>, id: string) => taskAssignees(t).includes(id)
+/** «المهمة 12», or just «المهمة» while one made without internet has no number yet. */
+export const theTask = (t: { number: number }, word = 'المهمة') => (t.number ? `${word} ${t.number}` : word)
 export const isSharedTask = (t: Pick<Task, 'assigneeId' | 'assigneeIds'>) => taskAssignees(t).length > 1
 
 export const isOpen = (t: Task) => t.status !== 'done' && t.status !== 'cancelled'

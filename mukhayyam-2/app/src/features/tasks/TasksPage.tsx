@@ -24,7 +24,7 @@ import { canTaskPart,canViewDailyWork,hasPage,isManagerRole } from '../../types'
 import { Chip } from '../../ui/form'
 import { Avatar,Button,Pill } from '../../ui/primitives'
 import { useZones } from '../distribution/repo'
-import {
+import { theTask,
 isSharedTask,taskAssignees,isAssignedTo,
 durationText,
 issuedLabel,
@@ -122,19 +122,19 @@ export function TasksPage() {
   const daily=useMemo(()=>dailyWork(doneOnDay,sealToday.filter(l=>l.date===day),types??[]),[doneOnDay,sealToday,types,day])
 
   async function deletePrepared(task:Task){
-    const yes=await confirm({title:`حذف المهمة #${task.number||''}؟`,message:'بتنشال من قائمة بانتظار فني، وبتضل محفوظة بالأرشيف كمهمة ملغاة.',confirmLabel:'حذف المهمة',danger:true})
+    const yes=await confirm({title:`حذف ${theTask(task)}؟`,message:'بتنشال من قائمة بانتظار فني، وبتضل محفوظة بالأرشيف كمهمة ملغاة.',confirmLabel:'حذف المهمة',danger:true})
     if(!yes)return
-    try{await cancelTask(task);toast(`تم حذف المهمة #${task.number||''}`)}
+    try{await cancelTask(task);toast(`تم حذف ${theTask(task)}`)}
     catch{toast('تعذّر الحذف. حدّث المهام وحاول مرة ثانية.','danger')}
   }
   async function returnToWaiting(task:Task){
     if(returning)return
-    const yes=await confirm({title:`إرجاع المهمة #${task.number} لانتظار فني؟`,message:'بينشال تعيينها عن جميع الفنيين وبترجع بنفس رقمها وبياناتها لقائمة بانتظار فني.',confirmLabel:'إرجاع المهمة'})
+    const yes=await confirm({title:`إرجاع ${theTask(task)} لانتظار فني؟`,message:'بينشال تعيينها عن جميع الفنيين وبترجع بنفس رقمها وبياناتها لقائمة بانتظار فني.',confirmLabel:'إرجاع المهمة'})
     if(!yes)return
     setReturning(task.id)
     try{
       await returnTaskToWaiting(task)
-      toast(`رجعت المهمة #${task.number} لانتظار فني`,'ok',{label:'افتح القائمة',run:()=>{setSearch('');setWho(null);setPastDay(null);setView('waiting')}})
+      toast(`رجعت ${theTask(task)} لانتظار فني`,'ok',{label:'افتح القائمة',run:()=>{setSearch('');setWho(null);setPastDay(null);setView('waiting')}})
     }catch{toast('تعذّر إرجاع المهمة. حدّث المهام وراجع حالتها ثم حاول مرة ثانية.','danger')}
     finally{setReturning(null)}
   }

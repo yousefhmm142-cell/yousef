@@ -5,7 +5,7 @@ import {useToast} from '../../ui/Toast'
 import {parseSealNumbers,WORK_CHOICES} from '../seals/model'
 import {Chip} from '../../ui/form'
 import {completeTaskWithSeals} from './repo'
-import type {Task} from './model'
+import {theTask,type Task} from './model'
 import {newDispatchId} from './sharedSms'
 export function CompleteTaskDialog({task,workName,onClose}:{task:Task;workName:string;onClose():void}) {
  const [numbers,setNumbers]=useState(''),[work,setWork]=useState(workName),[board,setBoard]=useState(''),[notes,setNotes]=useState(''),[busy,setBusy]=useState(false),[error,setError]=useState('')
@@ -19,7 +19,7 @@ export function CompleteTaskDialog({task,workName,onClose}:{task:Task;workName:s
   setBusy(true);setError('')
   try{await completeTaskWithSeals(task,nums,notes,work,board,request.current);toast(navigator.onLine?'انحسبت المهمة، والأختام المسجّلة ظهرت عند المحاسبة.':'انحفظ الإنجاز على الجهاز، وبيتزامن لما يرجع النت.');onClose()}catch{setError('ما انحفظ الإنجاز. تأكد إن كل ختم مصروف لهالفني ولسا غير مستخدم؛ لو مسجّل عند المحاسبة اربطه من صفحة الختم.');setBusy(false)}
  }
- return <Dialog open onClose={()=>{if(!busy)onClose()}} title={`إنجاز المهمة ${task.number}`} footer={<><Button variant="ghost" disabled={busy} onClick={onClose}>إلغاء</Button><Button variant="primary" busy={busy} onClick={()=>void save()}>تم الإنجاز</Button></>}>
+ return <Dialog open onClose={()=>{if(!busy)onClose()}} title={`إنجاز ${theTask(task)}`} footer={<><Button variant="ghost" disabled={busy} onClick={onClose}>إلغاء</Button><Button variant="primary" busy={busy} onClick={()=>void save()}>تم الإنجاز</Button></>}>
   <p className="muted">{task.subscriberName} · الختم اختياري، والشغل بدون ختم بينحسب عادي.</p>
   <label className="field"><span className="label">شو انعمل؟</span><input className="input" value={work} onChange={e=>setWork(e.target.value)} /></label>
   <div className="chips">{WORK_CHOICES.map(w=><Chip key={w} pressed={work.split(' + ').includes(w)} onClick={()=>setWork(old=>old.split(' + ').includes(w)?old.split(' + ').filter(x=>x!==w).join(' + '):[old,w].filter(Boolean).join(' + '))}>{w}</Chip>)}</div>

@@ -101,10 +101,10 @@ export async function runOrQueue(a: Omit<Action, 'id'>, local: () => Promise<voi
 let flushing: Promise<void> | null = null
 export function flushActions(): Promise<void> {
   if (flushing) return flushing
+  let sent = 0
+  const refused: string[] = []
   flushing = (async () => {
     if (isDemo || !getSupabase() || !navigator.onLine) return
-    let sent = 0
-    const refused: string[] = []
     for (;;) {
       const a = (await getActions())[0]
       if (!a) break
@@ -117,13 +117,15 @@ export function flushActions(): Promise<void> {
       else if (!a.quiet) sent++
       await locked(async () => setMeta(KEY, (await getActions()).filter((x) => x.id !== a.id)))
     }
-    if (sent + refused.length > 0) {
-      for (const f of refreshers) { try { await f() } catch { /* the page reads again on its next look */ } }
-      if (sent) say(`وصل للخادم ${sent} ${sent > 10 ? 'تعديلاً' : 'تعديلات'} انعملت بدون نت`)
-      if (refused.length) say(`ما انقبل: ${refused.slice(0, 3).join('، ')}${refused.length > 3 ? '…' : ''}. راجعها من حسابي.`, 'danger')
-    }
   })().finally(() => { flushing = null })
-  return flushing
+  // Pages read again only once the line is free: their reading first asks for the line to be sent,
+  // and doing that from inside the sending waited for itself — nothing was sent or read after that.
+  return flushing.then(async () => {
+    if (sent + refused.length === 0) return
+    if (sent) say(`وصل للخادم ${sent} ${sent > 10 ? 'تعديلاً' : 'تعديلات'} انعملت بدون نت`)
+    if (refused.length) say(`ما انقبل: ${refused.slice(0, 3).join('، ')}${refused.length > 3 ? '…' : ''}. راجعها من حسابي.`, 'danger')
+    for (const f of refreshers) { try { await f() } catch { /* the page reads again on its next look */ } }
+  })
 }
 
 export function startActions() {
