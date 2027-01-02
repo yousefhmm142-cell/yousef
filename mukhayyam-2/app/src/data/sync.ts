@@ -4,13 +4,14 @@ import { useEffect, useSyncExternalStore } from 'react'
 import type { EntityTable, Table } from 'dexie'
 import { isDemo } from '../config'
 import { SHEET_SELECT, sheetFromRow, sheetToRows, type SheetRow } from '../features/distribution/remote'
-import type { DistributionSheet, Zone } from '../features/distribution/model'
+import { mergeSheet, type DistributionSheet, type Zone } from '../features/distribution/model'
 import { REPORT_SELECT, reportFromRow, reportToRows, type ReportRow } from '../features/generation/remote'
-import { defaultMaintenancePlan, type AlertSettings, type FuelType, type Generator, type MaintenancePlan, type SiteReport } from '../features/generation/model'
+import { defaultMaintenancePlan, mergeReport, type AlertSettings, type FuelType, type Generator, type MaintenancePlan, type SiteReport } from '../features/generation/model'
 import type { ChildRows } from '../features/sheets/remote'
 import type { TaskType } from '../features/tasks/model'
 import { scheduleFromRow, type ScheduleRow } from '../features/attendance/remote'
 import type { Schedule } from '../features/attendance/rules'
+import { same, serverCopy } from '../features/sheets/merge'
 import { isEditableStatus, type SheetMeta, type SheetStatus } from '../features/sheets/workflow'
 import { hasPage, isManagerRole, SITE_ROLES, usesSeals, type PageKey, type Employee, type Role } from '../types'
 import { db, deleteMeta, getMeta, setMeta } from './db'
@@ -46,6 +47,8 @@ interface KindSpec {
   dateOf(doc: SheetDoc): string
   toRows(doc: SheetDoc): { header: Record<string, unknown>; children: ChildRows[] }
   fromRow(row: unknown): SheetDoc
+  /** «mine» with what changed in «theirs» since «base» (see features/sheets/merge). */
+  merge(base: object | undefined, mine: SheetDoc, theirs: SheetDoc): SheetDoc
 }
 
 const KINDS: KindSpec[] = [
@@ -62,6 +65,7 @@ const KINDS: KindSpec[] = [
     dateOf: (d) => (d as SiteReport).reportDate,
     toRows: (d) => reportToRows(d as SiteReport),
     fromRow: (r) => reportFromRow(r as ReportRow),
+    merge: (b, mine, theirs) => mergeReport(b, mine as SiteReport, theirs as SiteReport),
   },
   {
     kind: 'distribution',
@@ -76,6 +80,7 @@ const KINDS: KindSpec[] = [
     dateOf: (d) => (d as DistributionSheet).sheetDate,
     toRows: (d) => sheetToRows(d as DistributionSheet),
     fromRow: (r) => sheetFromRow(r as SheetRow),
+    merge: (b, mine, theirs) => mergeSheet(b, mine as DistributionSheet, theirs as DistributionSheet),
   },
 ]
 
@@ -114,6 +119,25 @@ async function run<T>(query: PromiseLike<{ data: T; error: PostgrestError | null
   }
   if (res.error) throw toSyncError(res.error, res.status)
   return res.data
+}
+
+/** «The other device got there first»: read again and merge, then write. Not a refusal. */
+class Busy extends SyncError {
+  constructor(message = 'changed meanwhile', code = '') {
+    super(message, code, true)
+  }
+}
+const soon = (e: SyncError) => new Busy(e.message, e.code)
+
+/** When each line was last written, as the server read it. */
+function stampsOf(node: unknown, out = new Map<string, string>()): Map<string, string> {
+  if (Array.isArray(node)) for (const n of node) stampsOf(n, out)
+  else if (typeof node === 'object' && node !== null) {
+    const o = node as Record<string, unknown>
+    if (typeof o.id === 'string' && typeof o.updated_at === 'string') out.set(o.id, o.updated_at)
+    for (const v of Object.values(o)) stampsOf(v, out)
+  }
+  return out
 }
 
 function client(): SupabaseClient {
@@ -164,33 +188,83 @@ export function usePendingCount(): number {
 // ---------- Sending one sheet ----------
 type RemoteHead = { id: string; status: SheetStatus } | null
 
-/** Replaces the lines of one table under a sheet: removes lines deleted here, then saves the rest. */
-async function pushChildren(sb: SupabaseClient, sheetId: string, child: ChildRows) {
+/**
+ * Sends the lines of one table under a sheet. With `had` (what the server holds now) only what differs
+ * is written, box by box, so what someone else is typing at this moment is not written over. Returns
+ * true when the table had to be written afresh (its lines' own lines are then gone with it).
+ */
+async function pushChildren(sb: SupabaseClient, sheetId: string, child: ChildRows, had?: ChildRows, stamps?: Map<string, string>): Promise<boolean> {
   const parents = child.parentIds ?? [sheetId]
-  if (parents.length === 0) return
-  const keep = child.rows.map((r) => r.id)
-  let del = sb.from(child.table).delete().in(child.parent, parents)
-  if (keep.length) del = del.not('id', 'in', `(${keep.join(',')})`)
-  await run(del)
-  if (!child.rows.length) return
+  if (parents.length === 0) return false
+  const before = new Map((had?.rows ?? []).map((r) => [r.id, r as Record<string, unknown>]))
+  // A run removed from the middle renumbers the ones after it, and a number cannot be taken while
+  // its old holder still has it: those tables are written as a whole.
+  const renumbered = child.rows.some((r) => {
+    const old = before.get(r.id)
+    return old !== undefined && old.run_no !== (r as Record<string, unknown>).run_no
+  })
   try {
-    await run(sb.from(child.table).upsert(child.rows, { onConflict: 'id' }))
+    const keep = child.rows.map((r) => r.id)
+    if (had && !renumbered) {
+      const gone = had.rows.map((r) => r.id).filter((id) => !keep.includes(id))
+      if (gone.length) await run(sb.from(child.table).delete().in('id', gone))
+      const fresh = child.rows.filter((r) => !before.has(r.id))
+      for (const row of child.rows as Array<Record<string, unknown> & { id: string }>) {
+        const old = before.get(row.id)
+        if (!old) continue
+        const changed = Object.entries(row).filter(([key, v]) => !same(v, old[key]))
+        if (!changed.length) continue
+        const write = sb.from(child.table).update(Object.fromEntries(changed)).eq('id', row.id)
+        const stamp = stamps?.get(row.id)
+        // Only over the line as it was read: a line written since then is read and merged again first
+        // (the hour boxes of a zone share one field).
+        if (!stamp) await run(write)
+        else if (!(await run(write.eq('updated_at', stamp).select('id')))?.length) throw new Busy()
+      }
+      if (fresh.length) await run(sb.from(child.table).upsert(fresh, { onConflict: 'id' }))
+    } else {
+      let del = sb.from(child.table).delete().in(child.parent, parents)
+      if (keep.length) del = del.not('id', 'in', `(${keep.join(',')})`)
+      await run(del)
+      if (child.rows.length) await run(sb.from(child.table).upsert(child.rows, { onConflict: 'id' }))
+    }
+    return false
   } catch (e) {
-    // Two lines swapped numbers (run 1 <-> run 2): start this table over for the sheet.
     if (!(e instanceof SyncError) || e.code !== '23505') throw e
+    // Another device wrote the same line a moment ago: writing the table afresh would wipe its
+    // figures, so try again in a moment, when they can be read and merged.
+    if (had && !renumbered) throw soon(e)
+    // Runs took each other's numbers: start this table over for the sheet.
     await run(sb.from(child.table).delete().in(child.parent, parents))
-    await run(sb.from(child.table).insert(child.rows))
+    if (child.rows.length) await run(sb.from(child.table).insert(child.rows))
+    return true
   }
 }
 
+/** The server's figures come into the copy here (what was changed here stays), and the result is kept. */
+async function joinServer(spec: KindSpec, current: SheetDoc, theirs: SheetDoc): Promise<SheetDoc> {
+  return await db.transaction('rw', spec.table, async () => {
+    const local = (await spec.table.get(current.id)) ?? current
+    const merged = { ...spec.merge(local.base, local, theirs), base: serverCopy(theirs) }
+    await spec.table.put(merged)
+    return merged
+  })
+}
+
 /** Brings one sheet back from the server and puts it on this device in place of localId. */
-async function takeServerCopy(spec: KindSpec, serverId: string, localId: string, onlyIfUpdatedAt?: string) {
+async function takeServerCopy(spec: KindSpec, serverId: string, localId: string, pushed?: SheetDoc) {
   const sb = client()
   const row = await run(sb.from(spec.header).select(spec.select).eq('id', serverId).maybeSingle())
   await db.transaction('rw', spec.table, async () => {
     const local = await spec.table.get(localId)
-    // Typed on more while this was being sent: keep it; the next round sends it.
-    if (onlyIfUpdatedAt !== undefined && local && local.updatedAt !== onlyIfUpdatedAt) return
+    // Typed on more while this was being sent: keep that, take in the rest; the next round sends it.
+    if (pushed && local && local.updatedAt !== pushed.updatedAt) {
+      if (row) {
+        const doc = spec.fromRow(row)
+        await spec.table.put({ ...spec.merge(serverCopy(pushed), local, doc), base: serverCopy(doc) })
+      }
+      return
+    }
     if (!row) {
       // Nothing on the server: nothing left to send either.
       if (local) await spec.table.put({ ...local, syncedAt: local.updatedAt })
@@ -225,8 +299,6 @@ async function pushSheet(spec: KindSpec, doc: SheetDoc, me: Employee): Promise<v
     }
   }
 
-  const { header, children } = spec.toRows(current)
-  const { id, ...fields } = header
   const remoteStatus = remote?.status ?? null
 
   // A manager both fills sheets and acts on them: approving or reopening a sent sheet is not filling.
@@ -242,14 +314,39 @@ async function pushSheet(spec: KindSpec, doc: SheetDoc, me: Employee): Promise<v
       // Already sent or approved on the server: the server's copy is the true one.
       return takeServerCopy(spec, current.id, current.id)
     }
+    // The sheet may hold what others wrote since this copy was read: take that in before sending,
+    // so nobody's figures are sent over with an older blank.
+    let theirs: SheetDoc | undefined
+    let stamps: Map<string, string> | undefined
+    if (remote) {
+      const row = await run(sb.from(spec.header).select(spec.select).eq('id', current.id).maybeSingle())
+      if (row) {
+        stamps = stampsOf(row)
+        theirs = spec.fromRow(row)
+        current = await joinServer(spec, current, theirs)
+      }
+    }
+    const { header, children } = spec.toRows(current)
+    const { id, ...fields } = header
+    // A day opened on the server this very moment holds nothing to remove; another device may be
+    // adding its own lines to it right now.
+    const before = theirs && spec.toRows(theirs)
+    const had = before ? before.children : !remoteStatus ? children.map((c) => ({ ...c, rows: [] })) : undefined
+    // Of the sheet's own fields, too, only what differs (the date goes always: every send must move updated_at).
+    const own = before ? Object.fromEntries(Object.entries(fields).filter(([key, v]) => key === spec.dateCol || !same(v, before.header[key]))) : fields
     if (!remoteStatus) {
-      await run(sb.from(spec.header).insert({ ...header, status: 'draft' }))
+      await run(sb.from(spec.header).insert({ ...header, status: 'draft' })).catch((e: unknown) => {
+        // Another device started the same day this very moment.
+        throw e instanceof SyncError && e.code === '23505' ? soon(e) : e
+      })
     }
     // Tables that hang on the sheet itself go together. Lines that hang on those lines (a run on its
     // zone or generator) go after them: sent together, a run could arrive first, be refused, and leave
     // the whole sheet unsent until a later try.
+    let afresh = false
     for (const wave of [children.filter((c) => !c.parentIds), children.filter((c) => c.parentIds)]) {
-      await Promise.all(wave.map((child) => pushChildren(sb, current.id, child)))
+      const results = await Promise.all(wave.map((child) => pushChildren(sb, current.id, child, afresh ? undefined : had?.find((h) => h.table === child.table), stamps)))
+      afresh ||= results.some(Boolean)
     }
     // One write for the figures and (when it is being sent) the status. It also moves updated_at on, so other devices notice.
     if (current.status === 'submitted' && !managerEdit) {
@@ -257,22 +354,34 @@ async function pushSheet(spec: KindSpec, doc: SheetDoc, me: Employee): Promise<v
       await run(
         sb
           .from(spec.header)
-          .update({ ...fields, status: 'submitted', recorded_offline: current.recordedOffline || late, device_time: current.submittedAt })
+          .update({ ...own, status: 'submitted', recorded_offline: current.recordedOffline || late, device_time: current.submittedAt })
           .eq('id', id),
       )
     } else {
-      await run(sb.from(spec.header).update(fields).eq('id', id))
+      await run(sb.from(spec.header).update(own).eq('id', id))
     }
   } else if (managerAct) {
     await run(
       sb
         .from(spec.header)
         .update(current.status === 'approved' ? { status: 'approved' } : { status: 'returned', returned_reason: current.returnedReason })
-        .eq('id', id),
+        .eq('id', current.id),
     )
   }
   // Whatever happened, end with the server's copy: it carries the server times and names.
-  await takeServerCopy(spec, current.id, current.id, current.updatedAt)
+  await takeServerCopy(spec, current.id, current.id, current)
+}
+
+/** Sends one sheet, reading again when another device writes the same line between the reading and the writing. */
+async function sendSheet(spec: KindSpec, doc: SheetDoc, me: Employee): Promise<void> {
+  for (let attempt = 1; ; attempt++) {
+    try {
+      // By day: the sheet may have taken the other device's id on an earlier try.
+      return await pushSheet(spec, (await spec.table.where(spec.dateIndex).equals(spec.dateOf(doc)).first()) ?? doc, me)
+    } catch (e) {
+      if (!(e instanceof Busy) || attempt >= 4) throw e
+    }
+  }
 }
 
 // ---------- Bringing changes back ----------
@@ -296,12 +405,18 @@ async function pullSheets(spec: KindSpec) {
 async function applyRemote(spec: KindSpec, doc: SheetDoc) {
   await db.transaction('rw', spec.table, async () => {
     const mine = await spec.table.get(doc.id)
-    if (mine && (hasUnsent(mine) || mine.syncedAt === doc.updatedAt)) return
-    const sameDay = await spec.table.where(spec.dateIndex).equals(spec.dateOf(doc)).first()
-    if (sameDay && sameDay.id !== doc.id) {
-      if (hasUnsent(sameDay)) return
-      await spec.table.delete(sameDay.id)
+    if (mine && mine.syncedAt === doc.updatedAt) return
+    const here = mine ?? (await spec.table.where(spec.dateIndex).equals(spec.dateOf(doc)).first())
+    if (here && hasUnsent(here)) {
+      // Someone else is on the same day: their figures come in under what is still unsent here.
+      if (isEditableStatus(here.status) && isEditableStatus(doc.status)) {
+        const merged = { ...spec.merge(here.base, here, doc), base: serverCopy(doc), syncedAt: doc.updatedAt }
+        if (here.id !== doc.id) await spec.table.delete(here.id)
+        await spec.table.put(merged)
+      }
+      return
     }
+    if (here && here.id !== doc.id) await spec.table.delete(here.id)
     await spec.table.put({ ...doc, syncedAt: doc.updatedAt })
   })
 }
@@ -444,7 +559,7 @@ async function pushUnsent(who: Employee): Promise<string[]> {
     const unsent = (await spec.table.filter(hasUnsent).toArray()).sort((a, b) => spec.dateOf(a).localeCompare(spec.dateOf(b)))
     for (const doc of unsent) {
       try {
-        await pushSheet(spec, doc, who)
+        await sendSheet(spec, doc, who)
       } catch (e) {
         if (e instanceof SyncError && e.transient) throw e
         // Refused by the server for a reason other than the connection: keep it here, report it, and carry on with the rest.

@@ -1,3 +1,4 @@
+import { baseOf, serverCopy } from './merge'
 import type Dexie from 'dexie'
 import { serverNow } from '../../lib/clock'
 import type { Employee } from '../../types'
@@ -26,6 +27,8 @@ export interface SheetMeta {
    * syncedAt !== updatedAt still has something to send (data/sync.ts). Unused in demo mode.
    */
   syncedAt?: string
+  /** The server's copy this one was typed over, kept while there is still something to send. */
+  base?: object
 }
 
 export const statusInfo: Record<SheetStatus, { label: string; tone: Tone }> = {
@@ -69,38 +72,50 @@ interface SheetTable<T extends SheetMeta> {
  * Saves typing on a draft; refuses once the sheet was sent, so a late autosave cannot undo a send.
  * A manager correcting a sent sheet passes `managerEdit`: the figures change, the status does not.
  */
-export async function saveDraftIn<T extends SheetMeta>(table: SheetTable<T>, doc: T, managerEdit = false): Promise<void> {
-  await table.db.transaction('rw', table.name, async () => {
+export async function saveDraftIn<T extends SheetMeta>(table: SheetTable<T>, doc: T, managerEdit = false, shared?: { seen: T; join(stored: T): T }): Promise<T> {
+  return await table.db.transaction('rw', table.name, async () => {
     const current = await table.get(doc.id)
     if (current && !isEditableStatus(current.status)) {
       if (!managerEdit) throw new SheetStateError('already_sent')
       // Only while it is still in the state the manager opened it in (a reopen or approval in between wins).
       if (current.status !== doc.status) throw new SheetStateError('changed')
     }
-    await table.put({ ...doc, updatedAt: nowIso() })
+    // Others' figures that arrived since the screen last looked stay: only what was typed goes over them.
+    const mine = current && shared ? shared.join(current) : doc
+    // A day begun here remembers the blank form it started from, so that a default nobody chose
+    // does not later beat what someone else did choose.
+    const base = current ? baseOf(current) : shared && serverCopy(shared.seen)
+    const saved: T = { ...mine, base, syncedAt: current?.syncedAt ?? mine.syncedAt, updatedAt: nowIso() }
+    await table.put(saved)
+    return saved
   })
 }
 
 export async function submitIn<T extends SheetMeta>(table: SheetTable<T>, doc: T, by: Employee, offline: boolean): Promise<T> {
   if (!isEditableStatus(doc.status)) throw new SheetStateError('already_sent')
-  const sent: T = {
-    ...doc,
-    status: 'submitted',
-    submittedBy: by.id,
-    submittedAt: nowIso(),
-    returnedReason: null,
-    recordedOffline: offline,
-    updatedAt: nowIso(),
-  }
-  await table.put(sent)
-  return sent
+  return await table.db.transaction('rw', table.name, async () => {
+    const current = await table.get(doc.id)
+    const sent: T = {
+      ...doc,
+      status: 'submitted',
+      submittedBy: by.id,
+      submittedAt: nowIso(),
+      returnedReason: null,
+      recordedOffline: offline,
+      base: baseOf(current),
+      syncedAt: current?.syncedAt ?? doc.syncedAt,
+      updatedAt: nowIso(),
+    }
+    await table.put(sent)
+    return sent
+  })
 }
 
 async function transition<T extends SheetMeta>(table: SheetTable<T>, id: string, change: (doc: T) => T, from: SheetStatus[] = ['submitted']) {
   await table.db.transaction('rw', table.name, async () => {
     const doc = await table.get(id)
     if (!doc || !from.includes(doc.status)) throw new SheetStateError('changed')
-    await table.put({ ...change(doc), updatedAt: nowIso() })
+    await table.put({ ...change(doc), base: baseOf(doc), updatedAt: nowIso() })
   })
 }
 

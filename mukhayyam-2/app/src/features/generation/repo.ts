@@ -9,6 +9,7 @@ import { addDays, type ISODate } from '../../lib/dates'
 import type { Employee } from '../../types'
 import { approveIn, isEditableStatus, returnIn, saveDraftIn, SheetStateError, submitIn } from '../sheets/workflow'
 import {
+  mergeReport,
   defaultAlertSettings,
   type AlertSettings,
   type FuelType,
@@ -39,8 +40,9 @@ export function useAlertSettings(): AlertSettings {
 
 /** undefined while loading, null when there is no report for that day. */
 export function useReport(date: ISODate): SiteReport | null | undefined {
-  return useLiveQuery(async () => (await db.siteReports.where('reportDate').equals(date).first()) ?? null, [date])
+  return useLiveQuery(async () => (await readReport(date)) ?? null, [date])
 }
+export const readReport = (date: ISODate): PromiseLike<SiteReport | undefined> => db.siteReports.where('reportDate').equals(date).first()
 
 /** Reports already sent before a day (waiting, returned or approved), newest first: the basis for averages and alerts. */
 export function useHistoryBefore(date: ISODate, limit = 60): SiteReport[] | undefined {
@@ -95,7 +97,8 @@ export async function lastReportBefore(date: ISODate): Promise<SiteReport | null
 }
 
 // ---------- Writing ----------
-export const saveDraft = (report: SiteReport, managerEdit = false) => saveDraftIn<SiteReport>(db.siteReports, report, managerEdit).then(() => syncSoon())
+export const saveDraft = (report: SiteReport, managerEdit = false, seen?: SiteReport) =>
+  saveDraftIn<SiteReport>(db.siteReports, report, managerEdit, seen && { seen, join: (stored) => mergeReport(seen, report, stored) }).then((saved) => (syncSoon(), saved))
 export const submitReport = (report: SiteReport, by: Employee, offline: boolean) =>
   submitIn<SiteReport>(db.siteReports, report, by, offline).then((sent) => (syncSoon(true), sent))
 export const approveReport = (id: string, by: Employee) => approveIn<SiteReport>(db.siteReports, id, by).then(() => syncSoon(true))

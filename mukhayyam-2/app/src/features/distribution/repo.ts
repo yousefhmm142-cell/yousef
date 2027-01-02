@@ -7,7 +7,7 @@ import { addDays, type ISODate } from '../../lib/dates'
 import type { Employee } from '../../types'
 import { bySortOrder } from '../generation/repo'
 import { approveIn, isEditableStatus, returnIn, saveDraftIn, submitIn } from '../sheets/workflow'
-import type { DistributionSheet, Zone } from './model'
+import { mergeSheet, type DistributionSheet, type Zone } from './model'
 
 // Every read and write of the distribution sheet goes through this file. Writes land on the
 // device first; data/sync.ts then sends them to the server (real mode only).
@@ -18,8 +18,9 @@ export function useZones(): Zone[] | undefined {
 
 /** undefined while loading, null when there is no sheet for that day. */
 export function useSheet(date: ISODate): DistributionSheet | null | undefined {
-  return useLiveQuery(async () => (await db.distributionSheets.where('sheetDate').equals(date).first()) ?? null, [date])
+  return useLiveQuery(async () => (await readSheet(date)) ?? null, [date])
 }
+export const readSheet = (date: ISODate): PromiseLike<DistributionSheet | undefined> => db.distributionSheets.where('sheetDate').equals(date).first()
 
 export function useAllSheets(): DistributionSheet[] | undefined {
   return useLiveQuery(() => db.distributionSheets.orderBy('sheetDate').reverse().toArray(), [])
@@ -56,7 +57,8 @@ export async function lastSheetBefore(date: ISODate): Promise<DistributionSheet 
   return (await db.distributionSheets.where('sheetDate').below(date).last()) ?? null
 }
 
-export const saveSheetDraft = (sheet: DistributionSheet, managerEdit = false) => saveDraftIn<DistributionSheet>(db.distributionSheets, sheet, managerEdit).then(() => syncSoon())
+export const saveSheetDraft = (sheet: DistributionSheet, managerEdit = false, seen?: DistributionSheet) =>
+  saveDraftIn<DistributionSheet>(db.distributionSheets, sheet, managerEdit, seen && { seen, join: (stored) => mergeSheet(seen, sheet, stored) }).then((saved) => (syncSoon(), saved))
 export const submitSheet = (sheet: DistributionSheet, by: Employee, offline: boolean) =>
   submitIn<DistributionSheet>(db.distributionSheets, sheet, by, offline).then((sent) => (syncSoon(true), sent))
 export const approveSheet = (id: string, by: Employee) => approveIn<DistributionSheet>(db.distributionSheets, id, by).then(() => syncSoon(true))

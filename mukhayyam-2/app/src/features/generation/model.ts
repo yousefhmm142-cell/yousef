@@ -2,6 +2,7 @@ import { generatorRecordedLoads, type GeneratorHourValues } from '../sheets/gene
 import type { ISODate } from '../../lib/dates'
 import { sum } from '../../lib/numbers'
 import { GENERATION_BANDS, emptyBandValues, readBandValues, type BandValues, type LoadUnit, type Loads } from '../sheets/loads'
+import { mergeDocs } from '../sheets/merge'
 import { blankMeta, newId, type SheetMeta } from '../sheets/workflow'
 
 export { isEditableStatus, newId, statusInfo, type SheetStatus } from '../sheets/workflow'
@@ -266,6 +267,10 @@ export function reportTotals(r: SiteReport) {
 
 /** True when the run went past midnight (e.g. 20:00 -> 01:00). */
 export const crossesMidnight = (run: GeneratorRun) => !!run.start && !!run.end && run.end < run.start
+
+/** The report here with what others wrote into it since «base», and the worked-out figures done again. */
+export const mergeReport = (base: object | undefined, mine: SiteReport, theirs: SiteReport): SiteReport =>
+  applyAutoFigures(structuredClone(mergeDocs(base, mine, theirs)), null)
 
 /** Fuel lines saying more is left than there was: an entry slip (often the received quantity not typed yet). */
 export const overdrawnFuel = (r: SiteReport) => r.fuel.filter((f) => f.totalQty !== null && f.closingBalance !== null && f.closingBalance > f.totalQty)

@@ -19,8 +19,9 @@ import { useConfirm } from '../../ui/Confirm'
 import { statusInfo } from '../sheets/workflow'
 import { isManagerRole } from '../../types'
 import { FuelStep, MaintenanceStep, MissingList, NotesField, RunsStep } from './EntrySteps'
-import { applyAutoFigures, isEditableStatus, missingItems, newReport, overdrawnFuel, reconcileReport, reportTotals, type FuelType, type Generator, type SiteReport } from './model'
-import { lastReportBefore, saveDraft, submitReport, useFuelTypes, useGenerators, useMissingBefore, useReport, useUnsentBefore } from './repo'
+import { applyAutoFigures, isEditableStatus, mergeReport, missingItems, newReport, overdrawnFuel, reconcileReport, reportTotals, type FuelType, type Generator, type SiteReport } from './model'
+import { useLiveSheets } from '../../data/sync'
+import { lastReportBefore, readReport, saveDraft, submitReport, useFuelTypes, useGenerators, useMissingBefore, useReport, useUnsentBefore } from './repo'
 import { ReportView, useReportContext } from './ReportView'
 import { GeneratorDialog } from './GeneratorDialog'
 
@@ -98,9 +99,12 @@ function EntryForm({ date, initial, fuelTypes, generators, previous }: {
           : newReport(date, fuelTypes, generators, employee.id, previous, serverNow().toISOString()),
         previous,
       ),
-    (doc) => saveDraft(doc, editingSent),
+    (doc, seen) => saveDraft(doc, editingSent, seen),
     !!initial,
+    { stored: initial, read: async () => await readReport(date), join: mergeReport },
   )
+  // Someone else may be filling the same day (the manager, a second phone): bring it in as it arrives.
+  useLiveSheets(true)
   // Every change also refreshes the worked-out figures (totals, remaining, running hours).
   const update: typeof rawUpdate = (change) =>
     rawUpdate((r) => {

@@ -25,6 +25,7 @@ import { isEditableStatus, statusInfo } from '../sheets/workflow'
 import { isManagerRole } from '../../types'
 import {
   applyAutoHours,
+  mergeSheet,
   crossesMidnight,
   emptyZoneRun,
   MAX_ZONE_RUNS,
@@ -37,7 +38,8 @@ import {
   type Zone,
   type ZoneEntry,
 } from './model'
-import { lastSheetBefore, saveSheetDraft, submitSheet, useMissingSheetBefore, useSheet, useUnsentSheetsBefore, useZones } from './repo'
+import { useLiveSheets } from '../../data/sync'
+import { lastSheetBefore, readSheet, saveSheetDraft, submitSheet, useMissingSheetBefore, useSheet, useUnsentSheetsBefore, useZones } from './repo'
 import { SheetView, useSheetContext } from './SheetView'
 
 type Update = (change: (draft: DistributionSheet) => void) => void
@@ -91,9 +93,12 @@ function SheetForm({ date, initial, zones, previous }: {
       initial
         ? initial.status === 'draft' ? reconcileSheet(initial, zones) : initial
         : newSheet(date, zones, employee.id, previous, serverNow().toISOString()),
-    (doc) => saveSheetDraft(doc, editingSent),
+    (doc, seen) => saveSheetDraft(doc, editingSent, seen),
     !!initial,
+    { stored: initial, read: async () => await readSheet(date), join: mergeSheet },
   )
+  // Someone else may be filling the same day (the manager, a second phone): bring it in as it arrives.
+  useLiveSheets(true)
   // The hours of each zone are worked out from its run times after every change.
   const update = (change: (draft: DistributionSheet) => void) => rawUpdate((s) => { change(s); applyAutoHours(s) })
   const confirm = useConfirm()

@@ -1,3 +1,4 @@
+import { mergeDocs } from '../sheets/merge'
 import type { ISODate } from '../../lib/dates'
 import { sum } from '../../lib/numbers'
 import { BANDS, bandsInSpan, emptyBandReadings, padBands, emptyLoads, hasBandReadings, loadsComplete, phaseImbalancePct, readingsAverage, type BandReadings, type LoadUnit, type Loads } from '../sheets/loads'
@@ -92,6 +93,10 @@ export function hoursFromZoneRuns(runs: Array<Pick<ZoneRun, 'start' | 'end'>>): 
   if (!parts.length) return null
   return Math.round((parts.reduce((a, b) => a + b, 0) / 60) * 100) / 100
 }
+
+/** The sheet here with what others wrote into it since «base», and the hours worked out again. */
+export const mergeSheet = (base: object | undefined, mine: DistributionSheet, theirs: DistributionSheet): DistributionSheet =>
+  applyAutoHours(structuredClone(mergeDocs(base, mine, theirs)))
 
 /** The hours of every zone come from its run times: nobody types them. */
 export function applyAutoHours(sheet: DistributionSheet): DistributionSheet {
