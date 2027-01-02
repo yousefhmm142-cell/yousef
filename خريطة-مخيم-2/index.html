@@ -24,7 +24,7 @@ h1{font-size:22px;font-weight:800;line-height:1.2;margin:0;margin-inline-end:aut
 .box{position:relative;flex:1}
 #map{position:absolute;inset:0;background:#f4f3ec;direction:ltr;font-family:Cairo,Tahoma,sans-serif}
 .tools{position:absolute;z-index:900;top:12px;right:12px;display:grid;gap:8px;justify-items:end}
-.tools button{background:var(--panel);border-radius:10px;padding:0 14px;font-weight:700;font-size:15px;box-shadow:0 2px 8px #0003}
+.tools a{display:flex;align-items:center;min-height:44px;color:inherit;text-decoration:none}.tools button,.tools a{background:var(--panel);border-radius:10px;padding:0 14px;font-weight:700;font-size:15px;box-shadow:0 2px 8px #0003}
 .tools [aria-pressed=true]{background:var(--red);color:#fff}
 .sheet{position:absolute;z-index:950;top:0;bottom:0;right:0;width:min(330px,86vw);background:var(--panel);box-shadow:0 0 24px #0004;padding:12px 16px;overflow-y:auto}
 .sheet[hidden],.msg[hidden],form[hidden]{display:none}
@@ -57,7 +57,7 @@ form div{display:flex;gap:8px;flex-wrap:wrap}form label{display:flex;gap:6px;ali
 <div class="seg" id="seg"><button data-l="new" aria-pressed="true">4K 2025</button><button data-l="old" aria-pressed="false">4K 2022</button><button data-l="draw" aria-pressed="false">مرسومة</button></div></header>
 <div class="box">
 <div id="map"></div>
-<div class="tools"><button id="list">الأماكن</button><button id="add" aria-pressed="false">أضف اسم</button><button id="names" aria-pressed="false">إخفاء الأسماء</button><button id="lines" aria-pressed="false">إخفاء خط الشوارع</button><button id="home">كل المخيم</button></div>
+<div class="tools"><button id="list">الأماكن</button><button id="add" aria-pressed="false">أضف اسم</button><button id="names" aria-pressed="false">إخفاء الأسماء</button><button id="lines" aria-pressed="false">إخفاء خط الشوارع</button><button id="home">كل المخيم</button><a id="goog" target="_blank" rel="noopener" href="https://www.google.com/maps">افتح هون على Google</a></div>
 <div class="msg" id="msg" role="status" hidden></div>
 <aside class="sheet" id="sheet" hidden><div class="top"><h2>الأماكن المعروفة</h2><button id="close" aria-label="إغلاق">إغلاق</button></div>
 <input id="q" type="search" placeholder="ابحث عن مكان" aria-label="ابحث عن مكان"><div id="rows"></div>
@@ -82,19 +82,23 @@ const P=[
  ['جمعية منتدى التواصل',31.44263,34.38194,'أخرى'],['محطة تحلية مياه الرازي',31.44440,34.38642,'أخرى'],['أبراج النصيرات',31.43750,34.38345,'أخرى'],['عمارة الأهرام',31.43948,34.37645,'أخرى'],['مقبرة الزاوية',31.44042,34.37620,'أخرى']];
 const $=i=>document.getElementById(i), esc=s=>s.replace(/[&<>"']/g,c=>`&#${c.charCodeAt()};`);
 const B=L.latLngBounds([31.4370,34.3755],[31.4460,34.3915]), O=[31.441145,34.382071];
-const map=L.map('map',{zoomControl:false,maxZoom:21,minZoom:15,zoomSnap:.5,maxBounds:B.pad(.25),preferCanvas:true});
+const map=L.map('map',{zoomControl:false,maxZoom:23,minZoom:15,zoomSnap:.5,maxBounds:B.pad(.25),preferCanvas:true});
 L.control.zoom({position:'bottomleft',zoomInTitle:'تكبير',zoomOutTitle:'تصغير'}).addTo(map);
 L.control.scale({position:'bottomright',imperial:false}).addTo(map);
 map.attributionControl.setPrefix(false).addAttribution('© OpenStreetMap | Imagery © Esri, Maxar');
-const T=L.TileLayer.extend({getTileUrl(c){return `t/${this.options.k}-${c.z}-${c.x}-${c.y}.jpg`}});
-const sat=(k,m)=>new T('',{k,tileSize:1024,minNativeZoom:16,maxNativeZoom:m,maxZoom:21,bounds:B});
+// Draws each screen tile from the part of the picture it needs, so very deep zoom stays smooth and light on phones.
+const pics=new Map(),pic=u=>{if(!pics.has(u)){const im=new Image();pics.set(u,new Promise((ok,no)=>{im.onload=()=>ok(im);im.onerror=()=>{pics.delete(u);no(new Error(u))};im.src=u}));if(pics.size>24)pics.delete(pics.keys().next().value)}return pics.get(u)};
+const Sat=L.GridLayer.extend({createTile(c,done){const e=document.createElement('canvas'),d=Math.min(devicePixelRatio||1,2),s=512*d;e.width=e.height=s;
+ const n=Math.min(c.z,this.options.top),f=2**(c.z-n)*2,x=Math.floor(c.x/f),y=Math.floor(c.y/f);
+ pic(`t/${this.options.k}-${n}-${x}-${y}.jpg`).then(im=>{const g=e.getContext('2d'),w=im.naturalWidth/f;g.imageSmoothingEnabled=true;g.imageSmoothingQuality='high';g.drawImage(im,(c.x-x*f)*w,(c.y-y*f)*w,w,w,0,0,s,s);done(null,e)},er=>done(er,e));return e}});
+const sat=(k,top)=>new Sat({k,top,tileSize:512,minNativeZoom:16,maxZoom:23,bounds:B,keepBuffer:1});
 const lay={draw:L.layerGroup(),new:sat('new',19),old:sat('old',18)};
 const cv=L.canvas({padding:.3}), roads=[], lab=L.layerGroup().addTo(map);
 let cur='new',mine=[],pick=null,adding=false,show=true;
 try{mine=JSON.parse(localStorage.getItem('camp2-names')||'[]')}catch{}
 const glow=L.layerGroup();let lines=true;const glowOn=()=>{lines&&cur!=='draw'?glow.addTo(map):glow.remove()};
 const wide={tertiary:11,secondary:14,residential:6,unclassified:6,service:4,pedestrian:3.5,track:3.5,footway:2.5,path:2.5};
-const size=()=>{const m=156543.034*Math.cos(31.4415*Math.PI/180)/2**map.getZoom();for(const r of roads){const w=Math.max(r.m/m,r.m>9?3.5:1);r.a.setStyle({weight:w+2});r.b.setStyle({weight:w});r.c.setStyle({weight:Math.max(w*.55,r.m>9?3:1.6)})}};
+const size=()=>{const m=156543.034*Math.cos(31.4415*Math.PI/180)/2**map.getZoom();for(const r of roads){const w=Math.max(r.m/m,r.m>9?3.5:1);r.a.setStyle({weight:w+2});r.b.setStyle({weight:w});r.c.setStyle({opacity:map.getZoom()>20?.14:r.m>9?.5:.42,weight:Math.max(w*.55,r.m>9?3:1.6)})}};
 let streets=[];
 const icon=h=>L.divIcon({className:'',iconSize:[0,0],html:h});
 const tidy=()=>{const used=[];for(const e of document.querySelectorAll('.pl b,.st')){const p=e.closest('.pl');if(p)p.classList.remove('off');else e.hidden=false}
@@ -108,6 +112,7 @@ const labels=()=>{lab.clearLayers();if(!show)return;
  tidy()};
 const angle=(p,q)=>{let d=Math.atan2(-(q[0]-p[0]),(q[1]-p[1])*Math.cos(31.44*Math.PI/180))*180/Math.PI;if(d>90)d-=180;if(d<-90)d+=180;return +d.toFixed(1)};
 const near=ll=>{let best=0,bd=1e9;for(const r of roads)for(let i=1;i<r.g.length;i++){const p=r.g[i-1],q=r.g[i],f=.853,x=(ll.lng-p[1])*f,y=ll.lat-p[0],u=(q[1]-p[1])*f,v=q[0]-p[0],l=u*u+v*v,t=l?Math.max(0,Math.min(1,(x*u+y*v)/l)):0,d=Math.hypot(x-t*u,y-t*v);if(d<bd){bd=d;best={at:[p[0]+t*v,p[1]+t*(q[1]-p[1])],deg:angle(p,q)}}}return bd<.00025?best:{at:[ll.lat,ll.lng],deg:0}};
+const goog=()=>{const c=map.getCenter(),h=Math.max(60,Math.round(map.getSize().y*156543.034*Math.cos(c.lat*Math.PI/180)/2**map.getZoom()));$('goog').href=`https://www.google.com/maps/@${c.lat.toFixed(6)},${c.lng.toFixed(6)},${h}m/data=!3m1!1e3`};
 const say=t=>{$('msg').textContent=t;$('msg').hidden=!t};
 const flash=t=>{say(t);setTimeout(()=>{if($('msg').textContent===t)say('')},2600)};
 const mode=on=>{adding=on;$('add').setAttribute('aria-pressed',on);$('form').hidden=true;pick=null;say(on?'اضغط على الشارع أو المكان اللي بدك تسمّيه':'')};
@@ -123,7 +128,7 @@ $('add').onclick=()=>mode(!adding);$('cancel').onclick=()=>mode(false);
 map.on('click',e=>{if(!adding)return;pick=e.latlng;say('');$('form').hidden=false;$('nm').value='';$('nm').focus()});
 $('form').onsubmit=e=>{e.preventDefault();const n=$('nm').value.trim();if(!n||!pick)return;const k=$('ks').checked?'s':'p';mine.push({n,k,...(k==='s'?near(pick):{at:[pick.lat,pick.lng]})});const ok=save();mode(false);show=true;$('names').textContent='إخفاء الأسماء';labels();flash(ok?'انحفظ الاسم':'الاسم ظاهر هلأ، بس المتصفح ما سمح بحفظه')};
 $('copy').onclick=()=>{if(!mine.length)return flash('لسا ما ضفت أسماء');navigator.clipboard.writeText(mine.map(m=>`${m.k==='s'?'شارع':'مكان'}: ${m.n} (${m.at.map(v=>v.toFixed(6)).join(', ')})`).join('\n')).then(()=>flash('انتسخت الأسماء'),()=>flash('المتصفح ما سمح بالنسخ'))};
-map.on('zoomend',()=>{size();tidy()});map.on('moveend',tidy);
+map.on('zoomend',()=>{size();tidy()});map.on('moveend',()=>{tidy();goog()});
 map.setView(O,innerWidth<700?16.5:17);lay.new.addTo(map);$('map').classList.add('sat');say('جاري تحميل الخريطة');
 fetch('data.json').then(r=>{if(!r.ok)throw 0;return r.json()}).then(F=>{
  const add=(l)=>l.addTo(lay.draw);
